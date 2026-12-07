@@ -18,6 +18,7 @@ Wiring (LED board J3, header pin -> chip pin):
 
   python sw/bench.py --motor 1 --vmax 5 --seconds 10           (lifted wheel!)
   python sw/bench.py --listen                                    just log the CAN bus + sensors
+  python sw/bench.py --scan 32 --adc ""                          which motor IDs answer (no torque)
 """
 
 import argparse
@@ -164,6 +165,8 @@ def main():
     ap.add_argument('--seconds', type=float, default=10.0)
     ap.add_argument('--rate', type=float, default=50.0, help='command frames per second')
     ap.add_argument('--listen', action='store_true', help='do not command the motor, only log')
+    ap.add_argument('--scan', type=int, metavar='N', default=0,
+                    help='find the motors: send "exit motor mode" (safe, no torque) to IDs 1..N and list who replies')
     ap.add_argument('--ina-addr', type=lambda s: int(s, 0), default=0x40)
     ap.add_argument('--shunt-mohm', type=float, default=2.0, help='PDB v1 shunt resistor')
     ap.add_argument('--adc', default='0', help='MCP3208 channels, e.g. 0,1 (empty: none)')
@@ -190,6 +193,22 @@ def main():
         rows.append(row)
         if kind != 'adc' or len(rows) % 20 == 0:
             print(' '.join(f'{k}={v}' for k, v in row.items()))
+
+    if args.scan:
+        found = {}
+        for mid in range(1, args.scan + 1):
+            b.send_can(ak.special(mid, ak.EXIT))
+            t_end = time.time() + 0.05
+            while time.time() < t_end:
+                b.pump(b.h.read(R.STATUS), lambda kind, t, **kv: kind == 'can' and 'motor' in kv
+                       and found.setdefault(kv['motor'], (mid, kv['id'])))
+        b.close()
+        if not found:
+            print(f'no motor replied on IDs 1..{args.scan} at {args.bitrate} bit/s '
+                  '(check power, CANH/CANL, termination, the 1 kohm pull-up on uio6, or try --bitrate 500000)')
+        for m, (asked, frame_id) in sorted(found.items()):
+            print(f'motor ID {m}: replied (frame ID 0x{frame_id:x}) to a frame sent to ID {asked}')
+        return
 
     regs = [INA_VBUS, INA_VSHUNT]
     n = 0

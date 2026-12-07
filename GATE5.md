@@ -35,6 +35,7 @@ Bring it up one bus at a time. Each step only adds one board, so when something 
 | a | INA228 only | `python sw/bench.py --listen --adc "" --seconds 5` | `ina228 vbus_V=...` lines = the battery voltage, within 0.1 V of a multimeter |
 | b | + MCP3208 | `python sw/bench.py --listen --seconds 5` | `adc ch=0 volts=...` changes when you change the signal |
 | c | + transceiver, motor powered, nothing commanded | `python sw/bench.py --listen --seconds 5` | no errors; frames appear if anything else is talking on the bus |
+| c2 | same, motor powered | `python sw/bench.py --scan 32 --adc ""` | `motor ID n: replied` for each motor; use that ID below (sends only "exit motor mode": no torque) |
 | d | Wheel **lifted** | `python sw/bench.py --motor 1 --vmax 2 --seconds 5` | the wheel turns slowly and stops; replies logged with timestamps |
 | e | Full ramp | `python sw/bench.py --motor 1 --vmax 5 --seconds 10` | `bench_log.csv`; then `python sw/plot_bench.py bench_log.csv -o bench.png` plots velocity, torque, current and bus voltage on one time axis |
 
