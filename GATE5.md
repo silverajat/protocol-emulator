@@ -6,7 +6,7 @@ Bring it up one bus at a time. Each step only adds one board, so when something 
 
 ## 0. Before the rover (desk, no parts)
 
-1. Double-click `gate1_run.bat` with a jumper on J3 pins 9-10. It flashes the ESP32 (which loads the Gate 4 FPGA image) and runs `id`, `blink`, `uart`, `can`. All four should print OK. Keep `gate1_log.txt`.
+1. Double-click `gate1_run.bat` with a jumper on J3 pins 9-10. It flashes the ESP32 (which loads the current FPGA image, `fpga/prebuilt/ledboard_gate6.fs`: the final RTL with `CTL BAUD`, the same logic as the taped-out chip) and runs `id`, `blink`, `uart`, `can`. All four should print OK. Keep `gate1_log.txt`.
 2. `python sw/pe.py --sim can` should print the same as the board did (the golden model).
 
 ## 1. Parts and wiring
