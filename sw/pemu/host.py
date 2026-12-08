@@ -77,6 +77,30 @@ class BridgeLink:
         import serial  # pyserial
         self.ser = serial.Serial(port, baud, timeout=timeout)
         self.stream = []          # (engine, word) received in stream mode
+        self._wait_ready()
+
+    def _wait_ready(self, total=8.0):
+        """Opening the port can restart the ESP32, which then reloads the FPGA: a command sent in
+        that window is lost. Ask for the chip ID until the bridge answers."""
+        import time
+        old = self.ser.timeout
+        self.ser.timeout = 0.3
+        t0 = time.time()
+        try:
+            while True:
+                self.ser.reset_input_buffer()
+                self.ser.write(bytes([0x5A, 5, 0x80]) + bytes(4))
+                try:
+                    self._expect(0xA5)
+                    break
+                except TimeoutError:
+                    if time.time() - t0 > total:
+                        raise TimeoutError(f'the board did not answer for {total:.0f} s after opening the port')
+            time.sleep(0.3)           # let any late answer to an earlier try arrive, then drop it
+            self.ser.reset_input_buffer()
+            self.stream = []
+        finally:
+            self.ser.timeout = old
 
     def _read(self, n):
         b = self.ser.read(n)
