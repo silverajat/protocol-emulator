@@ -24,7 +24,7 @@ Bring it up one bus at a time. Each step only adds one board, so when something 
 | 9 | uio6 | SN65HVD230 D (TX) **plus a 1 kohm pull-up to 3V3** (the chip drives CAN TX open-drain) |
 | 10 | uio7 | SN65HVD230 R (RX) |
 
-- INA228 on the PDB v1 feed: IN+ / IN- across the shunt, VBUS to the battery side. Default address 0x40 (A0 = A1 = GND). Tell the script your shunt value with `--shunt-mohm`.
+- INA228 on the PDB v1 feed: the module bought has its own 2 mohm shunt (R002), so put it **in series** with the motor's supply line (battery + to IN+, IN- on to the load) and keep the default `--shunt-mohm 2`. Default address 0x40 (A0 = A1 = GND).
 - MCP3208 CH0 to the signal you want sampled fast (current-sense amp output, or a divided bus voltage, under 3.3 V).
 - SN65HVD230 CANH / CANL to the motor's CAN. The bus needs 120 ohm at each end: check whether the rover harness already has them (about 60 ohm between CANH and CANL with power off means both are there).
 
