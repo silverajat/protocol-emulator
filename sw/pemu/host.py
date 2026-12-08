@@ -69,33 +69,58 @@ class Host:
         return out
 
 
+def serial_timeout():
+    import serial
+    return serial.SerialTimeoutException
+
+
 class BridgeLink:
     """LED board link: ESP32 USB serial, raw bytes passed through to the FPGA's host_bridge.
     Messages from the bridge are (type, length, payload); type 0xA8 carries stream words."""
 
     def __init__(self, port, baud=1_000_000, timeout=1.0):
         import serial  # pyserial
-        self.ser = serial.Serial(port, baud, timeout=timeout)
+        # Open with DTR and RTS held low. The ESP32-C3's USB port resets the chip on some DTR/RTS
+        # changes (that is how the flasher gets in), and the default open/close toggles them: a
+        # second command run right after the first could find the ESP32 restarted, or stuck in
+        # its ROM bootloader, and get no reply.
+        self.ser = serial.Serial(write_timeout=2.0)
+        self.ser.port, self.ser.baudrate, self.ser.timeout = port, baud, timeout
+        self.ser.dtr = False
+        self.ser.rts = False
+        self.ser.open()
         self.stream = []          # (engine, word) received in stream mode
         self._wait_ready()
 
-    def _wait_ready(self, total=8.0):
-        """Opening the port can restart the ESP32, which then reloads the FPGA: a command sent in
-        that window is lost. Ask for the chip ID until the bridge answers."""
+    def _probe(self, seconds):
+        import time
+        t0 = time.time()
+        while time.time() - t0 < seconds:
+            self.ser.reset_input_buffer()
+            try:
+                self.ser.write(bytes([0x5A, 5, 0x80]) + bytes(4))
+                self._expect(0xA5)
+                return True
+            except (TimeoutError, serial_timeout()):
+                pass
+        return False
+
+    def _wait_ready(self):
+        """Ask for the chip ID until the bridge answers. If it does not, restart the ESP32 normally
+        (RTS pulse with DTR low = run the firmware, not the bootloader) and wait for it to load
+        the FPGA again."""
         import time
         old = self.ser.timeout
         self.ser.timeout = 0.3
-        t0 = time.time()
         try:
-            while True:
-                self.ser.reset_input_buffer()
-                self.ser.write(bytes([0x5A, 5, 0x80]) + bytes(4))
-                try:
-                    self._expect(0xA5)
-                    break
-                except TimeoutError:
-                    if time.time() - t0 > total:
-                        raise TimeoutError(f'the board did not answer for {total:.0f} s after opening the port')
+            if not self._probe(1.5):
+                self.ser.dtr = False
+                self.ser.rts = True
+                time.sleep(0.1)
+                self.ser.rts = False
+                if not self._probe(15.0):
+                    raise TimeoutError('the board did not answer, even after restarting the ESP32: '
+                                       'unplug and replug the USB-C cable')
             time.sleep(0.3)           # let any late answer to an earlier try arrive, then drop it
             self.ser.reset_input_buffer()
             self.stream = []
