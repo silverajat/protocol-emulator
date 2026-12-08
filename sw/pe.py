@@ -129,7 +129,7 @@ def cmd_can(h, args, bitrate=500_000):
         if words and rx_need(words) == len(words):
             break
     print(f'engine 0 sent  id 0x{f.ident:03x} data {f.data!r} at {bitrate // 1000} kbit/s: '
-          + ('ACKed by engine 1' if ev & 2 else 'NOT acked (jumper J3 pins 9-10 fitted?)'))
+          + ('ACKed by engine 1' if ev & 2 else 'NOT acked (expected with a transceiver on pins 9-10: this self-test ACKs over the bare 9-10 jumper; with no jumper and no transceiver, fit one)'))
     if words and rx_need(words) == len(words):
         g = decode(words)
         print(f'engine 1 got   id 0x{g.ident:03x} data {g.data!r} crc {"ok" if g.crc_ok else "BAD"}, '
