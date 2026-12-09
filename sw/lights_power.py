@@ -25,6 +25,7 @@ ap.add_argument('--bright', type=int, default=50, help='0-255 cap (current scale
 ap.add_argument('--seconds', type=float, default=120)
 ap.add_argument('--ina-addr', type=lambda s: int(s, 0), default=0x40)
 ap.add_argument('--shunt-mohm', type=float, default=2.0)
+ap.add_argument('--diag', action='store_true', help='print INA228 registers at start')
 ap.add_argument('--demo', action='store_true', help='no remote needed: step through the modes every 4 s')
 ap.add_argument('--out', default='lights_power_log.csv')
 args = ap.parse_args()
@@ -81,6 +82,11 @@ def ina_once(reg):
 for name, rg in (('manufacturer ID (expect 0x5449 "TI")', 0x3E), ('device ID (expect 0x228x)', 0x3F)):
     got = ina_once(rg)
     print(f'INA228 {name}: ' + (f'0x{got[0] >> 8:04x}, ACK bits {[x & 1 for x in got[1]]}' if got else 'no reply'), flush=True)
+if args.diag:
+    for name, rg in (('CONFIG', 0x00), ('ADC_CONFIG', 0x01), ('SHUNT_CAL', 0x02), ('VSHUNT', 0x04), ('VBUS', 0x05),
+                     ('DIETEMP', 0x06), ('DIAG_ALRT', 0x0B)):
+        got = ina_once(rg)
+        print(f'  reg 0x{rg:02x} {name:10s}: 3 bytes 0x{got[0]:06x}' if got else f'  reg 0x{rg:02x}: no reply', flush=True)
 
 print(f'room lights from the chip: IR in (engine 0), WS2812 out on J3 pin {args.pin + 3} (engine 1), '
       f'INA228 over I2C (engine 2); {args.leds} LEDs, brightness {args.bright}/255', flush=True)
