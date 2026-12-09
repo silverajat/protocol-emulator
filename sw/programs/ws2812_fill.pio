@@ -1,0 +1,25 @@
+; WS2812 strip, filled by the engine itself: the host sends two words, the number of LEDs minus 1
+; and one colour (0xGGRRBB00), and the engine sends that colour to every LED with no gaps, then
+; the line stays low and the strip latches. This is what lets a slow host (USB, the LED board's
+; 1 Mbaud bridge) drive a long strip: one word per LED from the host would leave gaps longer
+; than the 50 us latch time, and the strip would latch after the first LED.
+; Config: OUT and SET windows = the data pin, AUTOPULL OFF, PULL_THRESH 24, OUT_SHR 0;
+;         10 ticks per bit (CLKDIV = clock / 8 MHz - 1).
+.program ws2812_fill
+    set pins, 0             ; outputs come out of reset high: start low
+    set pindirs, 1
+.wrap_target
+    pull block              ; number of LEDs - 1
+    mov y, osr
+    pull block              ; the colour
+    mov isr, osr            ; keep a copy for every LED
+led:
+    mov osr, isr            ; reload the colour (resets the shift count)
+bit:
+    out x, 1                ; next bit, MSB first
+    set pins, 1 [2]         ; high: 3 ticks for a 0 ...
+    mov pins, x [2]         ; ... 6 ticks for a 1
+    set pins, 0 [1]
+    jmp !osre, bit          ; 24 bits per LED (PULL_THRESH)
+    jmp y--, led
+.wrap
