@@ -105,9 +105,12 @@ try:
         if reg is None:
             reg = INA_VBUS if nreads % 2 else INA_VSHUNT
             nreads += 1
+            # push the whole read at once: a pause in the middle of an I2C transaction longer than
+            # the INA228's bus timeout (about 30 ms) resets its interface and the bytes come back 0xFF
             queue, replies = ina_read(reg), []
-        if queue and h.status(2)['tx_empty']:
-            h.write(R.TXF(2), queue[:4]); queue = queue[4:]
+            while queue:
+                if h.status(2)['tx_empty']:
+                    h.write(R.TXF(2), queue[:4]); queue = queue[4:]
         for e, w in (link.poll_stream(0.002) if hasattr(link, 'poll_stream') else []):
             if e == 0:
                 b = nec_word(w)
