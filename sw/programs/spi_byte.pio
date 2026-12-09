@@ -1,0 +1,22 @@
+; SPI master, one byte per host word, with the host choosing chip-select for every byte, so a
+; transaction can stay selected across many bytes (SD cards, flash, displays).
+; Host word: bit 31 = CS level for this byte (1 = deselected), bits 30..23 = the byte (MSB first).
+; One word comes back per byte: the 8 bits received on MISO, right-aligned.
+; Config: SERIAL with CLK on SCK (CLK_PIN = SCK, CPOL 0, CPHA 0), DUPLEX,
+;         SET window = {SCK, CS_n, MOSI} (3 pins in this order), OUT window = MOSI, IN_BASE = MISO,
+;         AUTOPULL off. One bit takes 4 ticks (SCK = clock / (4 * (CLKDIV + 1))).
+.program spi_byte
+    set pins, 6             ; idle: SCK low, CS_n high, MOSI high
+    set pindirs, 7          ; SCK, CS_n and MOSI are outputs
+.wrap_target
+    pull block
+    out x, 1                ; chip-select for this byte
+    jmp !x, sel
+    set pins, 6             ; deselected (dummy clocks, e.g. the SD card's 74-clock wake-up)
+    jmp go
+sel:
+    set pins, 4             ; CS_n low, MOSI high
+go:
+    out pins, 8             ; clocked: 8 bits out on MOSI, 8 bits in from MISO
+    push block
+.wrap

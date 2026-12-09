@@ -15,6 +15,7 @@
                                           receiver: press a remote; J3 pins are uio0..uio7)
     python sw/pe.py speedrun              9 protocols on the same chip, one after another, each checked
     python sw/pe.py ws2812 --leds 30      a rainbow on a WS2812 strip: data on J3 pin 3 (uio0), 5 V and GND
+    python sw/pe.py sdcard                read an SD card's maker, name, serial and size over SPI (read-only)
     python sw/pe.py lights --leds 115     IR remote -> WS2812 room strip (decode on engine 0, strip on engine 1)
     python sw/pe.py lockstep              the board against the golden model, clock for clock
     python sw/pe.py peek 0x05             read a register
@@ -506,6 +507,102 @@ def cmd_lights(h, args):
     return True
 
 
+SD_MAKERS = {0x01: 'Panasonic', 0x02: 'Toshiba/Kioxia', 0x03: 'SanDisk', 0x1B: 'Samsung', 0x1D: 'ADATA',
+             0x27: 'Phison', 0x28: 'Lexar', 0x31: 'Silicon Power', 0x41: 'Kingston', 0x74: 'Transcend',
+             0x82: 'Sony', 0x9F: 'Kingston (budget)'}
+
+
+def cmd_sdcard(h, args):
+    """Read an SD card's identity over SPI: wake-up, CMD0/8/ACMD41/58, then the CID and CSD registers.
+    Read-only: no block is ever read or written."""
+    sck, cs, mosi, miso = R.uio(2), R.uio(3), R.uio(4), R.uio(5)
+    p = program('spi_byte', 0)
+    h.write(R.CTRL, 0)
+    h.load(0, EngineConfig(clkdiv=max(1, CLK_HZ // (4 * args.khz * 1000) - 1), serial=True, clk=True, clk_pin=sck,
+                           duplex=True, set_base=sck, set_cnt=3, out_base=mosi, out_cnt=1, in_base=miso,
+                           pull_thresh=9).for_program(p), p)
+    h.write(R.CTRL, 0x11)
+
+    def xfer(data, sel=True):
+        out = []
+        words = [((0 if sel else 1) << 31) | (b << 23) for b in data]
+        while words:
+            chunk, words = words[:4], words[4:]
+            h.send(0, chunk)
+            got, tries = [], 0
+            while len(got) < len(chunk) and tries < 200:
+                got += h.recv(0); tries += 1
+            out += [w & 0xFF for w in got]
+        return out
+
+    def cmd(n, arg=0, crc=0x01, extra=0):
+        xfer([0xFF], sel=False)                       # one idle byte between commands
+        frame = [0x40 | n, arg >> 24 & 255, arg >> 16 & 255, arg >> 8 & 255, arg & 255, crc]
+        xfer(frame)
+        r1 = 0xFF
+        for _ in range(10):                            # R1 arrives within 8 bytes
+            r1 = xfer([0xFF])[0]
+            if r1 != 0xFF:
+                break
+        rest = xfer([0xFF] * extra) if extra else []
+        return r1, rest
+
+    def read_block_reg(n):                             # CMD9/CMD10: R1, then a data token 0xFE and 16 bytes
+        r1, _ = cmd(n)
+        if r1 != 0:
+            return r1, None
+        for _ in range(200):
+            if xfer([0xFF])[0] == 0xFE:
+                data = xfer([0xFF] * 18)[:16]
+                return r1, data
+        return r1, None
+
+    print(f'SD card over SPI at {args.khz} kHz: J3 pin 5 CLK, 6 CS, 7 MOSI (card CMD), 8 MISO (card DAT0)')
+    xfer([0xFF] * 10, sel=False)                       # >= 74 clocks with CS high: SPI-mode wake-up
+    r1, _ = cmd(0, 0, 0x95)
+    print(f'  CMD0  (go idle)          R1 = 0x{r1:02x}', '(idle: card answered)' if r1 == 0x01 else '(expected 0x01)')
+    if r1 != 0x01:
+        print('no card answering: check the wiring, 3.3 V, and a 10k pull-up on MISO')
+        return False
+    r1, r7 = cmd(8, 0x1AA, 0x87, extra=4)
+    v2 = r1 == 0x01 and r7[-2:] == [0x01, 0xAA]
+    print(f'  CMD8  (voltage check)    R1 = 0x{r1:02x}, echo {bytes(r7).hex()}', '(SD v2 or later)' if v2 else '')
+    t0 = time.time()
+    while True:
+        cmd(55)
+        r1, _ = cmd(41, 0x40000000 if v2 else 0)
+        if r1 == 0x00 or time.time() - t0 > 6:
+            break
+    print(f'  ACMD41 (start up)        R1 = 0x{r1:02x} after {time.time() - t0:.2f} s', '(ready)' if r1 == 0 else '(timed out)')
+    if r1 != 0:
+        return False
+    r1, ocr = cmd(58, extra=4)
+    hc = bool(ocr and ocr[0] & 0x40)
+    print(f'  CMD58 (OCR)              {bytes(ocr).hex()}', '(high capacity: SDHC/SDXC)' if hc else '(standard capacity)')
+    r1, cid = read_block_reg(10)
+    r1b, csd = read_block_reg(9)
+    xfer([0xFF] * 2, sel=False)
+    if not cid:
+        print('  CMD10 (CID): no data token')
+        return False
+    name = bytes(cid[3:8]).decode('ascii', 'replace')
+    oem = bytes(cid[1:3]).decode('ascii', 'replace')
+    year, month = 2000 + ((cid[13] & 0x0F) << 4 | cid[14] >> 4), cid[14] & 0x0F
+    serial = int.from_bytes(bytes(cid[9:13]), 'big')
+    print(f'  CMD10 (CID)              {bytes(cid).hex()}')
+    size = ''
+    if csd:
+        print(f'  CMD9  (CSD)              {bytes(csd).hex()}')
+        if csd[0] >> 6 == 1:                           # CSD version 2: capacity = (C_SIZE + 1) * 512 KiB
+            c_size = (csd[7] & 0x3F) << 16 | csd[8] << 8 | csd[9]
+            size = f'{(c_size + 1) * 512 * 1024 / 1e9:.1f} GB'
+    print()
+    print(f'  maker   0x{cid[0]:02x} {SD_MAKERS.get(cid[0], "(unknown)")}, OEM "{oem}"')
+    print(f'  product "{name}", revision {cid[8] >> 4}.{cid[8] & 15}, serial {serial:08x}')
+    print(f'  made    {year}-{month:02d}' + (f', capacity {size}' if size else ''))
+    return True
+
+
 def cmd_peek(h, args):
     print(f'0x{h.read(int(args.addr, 0)):08x}')
     return True
@@ -543,6 +640,8 @@ def main():
     p = sub.add_parser('rgb')
     for c in 'rgb':
         p.add_argument(c, type=int)
+    p = sub.add_parser('sdcard')
+    p.add_argument('--khz', type=int, default=400)
     p = sub.add_parser('lights')
     p.add_argument('--leds', type=int, default=115)
     p.add_argument('--pin', type=int, default=0, help='uio pin (J3 pin = this + 3)')
