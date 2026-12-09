@@ -17,3 +17,4 @@ Bench: LED board (GW2AR FPGA playing the chip) -> CAN transceiver -> rover steer
 Scripts are in sw/rover/. Notes: motor reports status every 200 ms; position limited to roughly
 0-25 deg by its configuration; the dongle's terminal is a pluggable screw header (dupont jumpers
 make intermittent contact, use the screw plug).
+| discover_console.txt | unknown-bus discovery: chip finds 250 kbit/s on its own and identifies motor 116 (listen only) |
