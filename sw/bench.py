@@ -200,7 +200,7 @@ def main():
             b.send_can(ak.special(mid, ak.EXIT))
             t_end = time.time() + 0.05
             while time.time() < t_end:
-                b.pump(b.h.read(R.STATUS), lambda kind, t, **kv: kind == 'can' and 'motor' in kv
+                b.pump(b.h.read(R.STATUS), lambda kind, t, **kv: kind == 'can' and kv.get('ok') == 1 and 'motor' in kv
                        and found.setdefault(kv['motor'], (mid, kv['id'])))
         b.close()
         if not found:
