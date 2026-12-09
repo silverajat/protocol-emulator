@@ -357,8 +357,12 @@ def _sr_autobaud(h):
                            out_shr=True, bt_period=bit, bt_point=bit // 2), tx)
     h.load(1, EngineConfig(serial=True, in_base=R.ui(3), jmp_pin=R.ui(3), in_shr=True, out_shr=True,
                            resync_pin=R.ui(3), resync_edge=1), rx)
-    h.write(R.CTRL, 0x33)
-    h.send(0, [0xFF, ord('U')])               # 0xFF first: an earlier step may have left the line low
+    h.write(R.CTRL, 0x11)                     # the sender alone first: an earlier step may have left
+    h.send(0, [0xFF])                         # the line low, so idle it with 0xFF before engine 1 listens
+    for _ in range(5):
+        h.read(R.STATUS)
+    h.write(R.CTRL, 0x23)                     # now start engine 1 (restart it, keep engine 0 running)
+    h.send(0, [ord('U')])                     # the 'U' it measures the rate from
     for _ in range(20):                       # let the line idle after the 'U' (host reads take time,
         h.read(R.STATUS)                      # on the board and in the simulation alike)
     msg = b'hi'
