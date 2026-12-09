@@ -110,9 +110,12 @@ class Bench:
     def pump(self, status, log):
         """Feed the engines that are idle and collect whatever the bridge has streamed."""
         h = self.h
-        if self.i2c_queue and (status >> 4) & 4:                    # I2C TX FIFO empty
-            h.write(R.TXF(1), self.i2c_queue[:4])
-            self.i2c_queue = self.i2c_queue[4:]
+        # push a whole INA228 read in one go: a pause in the middle of an I2C transaction longer than
+        # the INA228's bus timeout (~30 ms) resets its interface and the data bytes come back 0xFF
+        while self.i2c_queue:
+            if h.status(1)['tx_empty']:
+                h.write(R.TXF(1), self.i2c_queue[:4])
+                self.i2c_queue = self.i2c_queue[4:]
         if self.adc_ch and not self.adc_pending and (status >> 8) & 4:
             h.write(R.TXF(2), [self.adc_cmd(c) for c in self.adc_ch[:4]])
             self.adc_pending = len(self.adc_ch[:4])
