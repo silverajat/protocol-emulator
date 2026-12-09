@@ -13,6 +13,7 @@ model on 22 Nov 2026: every `--sim` line below ran and passed.
 | Lockstep vs the model | `python sw/pe.py lockstep` | board | identical |
 | Room lights by IR remote | `python sw/pe.py remote` | board (IR receiver, RGB strip) | needs a real remote |
 | IR buttons | `python sw/pe.py ir` | board | needs a real remote |
+| Remote drives the rover wheel | `python sw/remote_rover.py --motor 1` | board + SN65HVD230 + motor, wheel lifted | each button steps the speed |
 | Protocol detective | `python sw/pe.py detect --pin ui7` | board + a signal on the pin | needs a signal |
 | RGB strip | `python sw/pe.py rgb 255 80 0` | board | ok |
 | WS2812 rainbow | `python sw/pe.py ws2812 --leds 30` | board + strip on J3 pin 3 | ok |
