@@ -59,8 +59,9 @@ class Host:
                 pass
             self.write(R.TXF(engine), v)
 
-    def recv(self, engine, max_n=None):
-        """Pop whatever is in an engine's RX FIFO (up to max_n values)."""
+    def recv(self, engine, max_n=64):
+        """Pop whatever is in an engine's RX FIFO (up to max_n values; bounded, so a busy bus
+        that refills the FIFO as fast as it is read cannot keep this loop going forever)."""
         out = []
         while max_n is None or len(out) < max_n:
             if self.status(engine)['rx_empty']:
@@ -171,10 +172,13 @@ class BridgeLink:
 
     def poll_stream(self, timeout=0.05):
         """Collect stream words that have arrived (waits up to timeout for the first)."""
+        import time
         old = self.ser.timeout
         self.ser.timeout = timeout
+        t_end = time.time() + max(timeout, 0.02)
         try:
-            while self.ser.in_waiting or not self.stream:
+            # bounded: on a busy bus the stream never stops, so return what arrived in time
+            while (self.ser.in_waiting or not self.stream) and time.time() < t_end:
                 try:
                     t, payload = self._message()
                 except TimeoutError:
