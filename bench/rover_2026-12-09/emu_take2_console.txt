@@ -1,0 +1,10 @@
+chip is now motor ID 117 (status frames 0x2975); faults: [(60.0, 'offline'), (70.0, 'none'), (80.0, 'error'), (90.0, 'none')]
+[ 16.4 s] command: go to 20.0 deg (cap 4000 erpm)
+[ 25.2 s] command: go to 0.0 deg (cap 4000 erpm)
+[ 33.9 s] command: go to 20.0 deg (cap 4000 erpm)
+[ 44.5 s] command: go to 0.0 deg (cap 4000 erpm)
+[ 60.0 s] fault -> offline
+[ 70.1 s] fault -> none
+[ 80.0 s] fault -> error
+[ 90.0 s] fault -> none
+558 rows -> emu_log_1796801757.csv
