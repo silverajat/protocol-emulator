@@ -151,8 +151,8 @@ try:
         k += 1
         if time.time() >= next_print and amps is not None:
             next_print += 1
-            p = f', {amps * vbus:.2f} W' if vbus else ''
-            print(f'           strip: {amps:.3f} A at {vbus or 0:.2f} V{p}  ({mode})', flush=True)
+            v = f' at {vbus:.2f} V, {amps * vbus:.2f} W' if vbus and vbus > 1 else ''   # VBUS pin may be unwired
+            print(f'           strip: {amps:.3f} A{v}  ({mode})', flush=True)
 except KeyboardInterrupt:
     pass
 time.sleep(0.01)
