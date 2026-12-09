@@ -15,6 +15,7 @@
                                           receiver: press a remote; J3 pins are uio0..uio7)
     python sw/pe.py speedrun              9 protocols on the same chip, one after another, each checked
     python sw/pe.py ws2812 --leds 30      a rainbow on a WS2812 strip: data on J3 pin 3 (uio0), 5 V and GND
+    python sw/pe.py lights --leds 115     IR remote -> WS2812 room strip (decode on engine 0, strip on engine 1)
     python sw/pe.py lockstep              the board against the golden model, clock for clock
     python sw/pe.py peek 0x05             read a register
     python sw/pe.py poke 0x07 0           write a register
@@ -451,6 +452,56 @@ def cmd_ws2812(h, args):
     return True
 
 
+LIGHT_MODES = ['rainbow', 'red', 'green', 'blue', 'warm white', 'chase', 'purple', 'cyan', 'breathe', 'off']
+
+
+def cmd_lights(h, args):
+    """IR remote -> WS2812 room strip: engine 0 decodes the remote, engine 1 drives the strip."""
+    import colorsys, math
+    from pemu.ir import nec_word
+    pin = R.uio(args.pin)
+    h.write(R.CTRL, 0)
+    _ir_start(h)
+    p = program('ws2812', 40)
+    h.load(1, EngineConfig(clkdiv=3, out_base=pin, out_cnt=1, set_base=pin, set_cnt=1, autopull=True,
+                           pull_thresh=24).for_program(p), p)
+    h.write(R.CTRL, 0x33)
+    n, mode, k = args.leds, 'rainbow', 0
+    solid = {'red': (255, 0, 0), 'green': (0, 255, 0), 'blue': (0, 0, 255), 'warm white': (255, 140, 40),
+             'purple': (140, 0, 255), 'cyan': (0, 200, 255)}
+    print(f'IR remote -> {n}-LED WS2812 strip on uio{args.pin} (J3 pin {args.pin + 3}) for {args.seconds:.0f} s')
+    print('engine 0 decodes the remote (NEC), engine 1 speaks WS2812; press any button', flush=True)
+    end = time.time() + args.seconds
+    while time.time() < end:
+        for w in h.recv(0):
+            b = nec_word(w)
+            if b:
+                addr, cmd = b
+                mode = LIGHT_MODES[cmd % len(LIGHT_MODES)]
+                print(f'  button 0x{cmd:02x} (address 0x{addr:02x}) -> {mode}', flush=True)
+        words = []
+        for i in range(n):
+            if mode == 'rainbow':
+                c = colorsys.hsv_to_rgb(((i * 360 / n + k * 4) % 360) / 360, 1, 1)
+                rgb = tuple(int(x * 255) for x in c)
+            elif mode == 'chase':
+                rgb = (255, 80, 0) if (i - k) % 12 < 3 else (0, 0, 0)
+            elif mode == 'breathe':
+                v = int(255 * (0.5 + 0.5 * math.sin(k / 8)))
+                rgb = (v, v // 3, v)
+            elif mode == 'off':
+                rgb = (0, 0, 0)
+            else:
+                rgb = solid[mode]
+            r, g, bl = (x * args.bright // 255 for x in rgb)
+            words.append(g << 24 | r << 16 | bl << 8)
+        h.send(1, words)
+        time.sleep(0.03)
+        k += 1
+    h.send(1, [0] * n)
+    return True
+
+
 def cmd_peek(h, args):
     print(f'0x{h.read(int(args.addr, 0)):08x}')
     return True
@@ -488,6 +539,11 @@ def main():
     p = sub.add_parser('rgb')
     for c in 'rgb':
         p.add_argument(c, type=int)
+    p = sub.add_parser('lights')
+    p.add_argument('--leds', type=int, default=115)
+    p.add_argument('--pin', type=int, default=0, help='uio pin (J3 pin = this + 3)')
+    p.add_argument('--seconds', type=float, default=120)
+    p.add_argument('--bright', type=int, default=80)
     for name in ('ir', 'remote'):
         p = sub.add_parser(name)
         p.add_argument('--seconds', type=float, default=60)
