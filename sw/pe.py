@@ -558,6 +558,12 @@ def cmd_sdcard(h, args):
         return r1, None
 
     print(f'SD card over SPI at {args.khz} kHz: J3 pin 5 CLK, 6 CS, 7 MOSI (card CMD), 8 MISO (card DAT0)')
+    if args.loop:                                      # wiring check: J3 pin 7 jumpered to pin 8, no card
+        sent = [0x55, 0xA5, 0x3C, 0x00, 0xFF, 0x81]
+        got = xfer(sent)
+        print(f'  sent {bytes(sent).hex(" ")}\n  got  {bytes(got).hex(" ")}',
+              '-> pins 7 and 8 work' if got == sent else '-> MISMATCH: check J3 pins 7/8 (solder joints, jumper)')
+        return got == sent
     xfer([0xFF] * 10, sel=False)                       # >= 74 clocks with CS high: SPI-mode wake-up
     for attempt in range(8):                           # some cards need CMD0 a few times
         r1, _ = cmd(0, 0, 0x95)
@@ -646,6 +652,7 @@ def main():
         p.add_argument(c, type=int)
     p = sub.add_parser('sdcard')
     p.add_argument('--khz', type=int, default=400)
+    p.add_argument('--loop', action='store_true', help='wiring check with J3 pin 7 jumpered to pin 8')
     p = sub.add_parser('lights')
     p.add_argument('--leds', type=int, default=115)
     p.add_argument('--pin', type=int, default=0, help='uio pin (J3 pin = this + 3)')
