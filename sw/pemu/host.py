@@ -91,13 +91,18 @@ class BridgeLink:
         self.ser.rts = False
         self.ser.open()
         self.stream = []          # (engine, word) received in stream mode
+        self._buf, self._pos = bytearray(), 0   # bytes read from the port, not parsed yet
         self._wait_ready()
+
+    def flush_input(self):
+        self.ser.reset_input_buffer()
+        self._buf, self._pos = bytearray(), 0
 
     def _probe(self, seconds):
         import time
         t0 = time.time()
         while time.time() - t0 < seconds:
-            self.ser.reset_input_buffer()
+            self.flush_input()
             try:
                 self.ser.write(bytes([0x5A, 5, 0x80]) + bytes(4))
                 self._expect(0xA5)
@@ -123,24 +128,41 @@ class BridgeLink:
                     raise TimeoutError('the board did not answer, even after restarting the ESP32: '
                                        'unplug and replug the USB-C cable')
             time.sleep(0.3)           # let any late answer to an earlier try arrive, then drop it
-            self.ser.reset_input_buffer()
+            self.flush_input()
             self.stream = []
         finally:
             self.ser.timeout = old
 
     def _read(self, n):
-        b = self.ser.read(n)
-        if len(b) != n:
-            raise TimeoutError('no reply from the board')
-        return b
+        # bulk reads: a busy stream is ~14,000 messages a second, too many for one read call each
+        # (the ESP32 drops bytes when the laptop falls behind)
+        while len(self._buf) - self._pos < n:
+            want = n - (len(self._buf) - self._pos)
+            b = self.ser.read(max(want, min(self.ser.in_waiting, 1 << 16)))
+            if not b:
+                raise TimeoutError('no reply from the board')
+            if self._pos > 1 << 16:
+                del self._buf[:self._pos]
+                self._pos = 0
+            self._buf += b
+        out = bytes(self._buf[self._pos:self._pos + n])
+        self._pos += n
+        return out
+
+    LENGTHS = {0xA6: 1, 0xA7: 0, 0xA8: 5}
 
     def _message(self):
+        """One message. Bytes that cannot start one (ESP32 boot text, or a message cut short by
+        dropped bytes) are skipped, so the link finds its feet again instead of failing."""
         while True:
             t = self._read(1)[0]
-            if t >= 0xA5:          # anything below is boot text from the ESP32: skip it
-                break
-        n = self._read(1)[0]
-        return t, self._read(n)
+            if not 0xA5 <= t <= 0xA8:
+                continue
+            n = self._read(1)[0]
+            if self.LENGTHS.get(t, n) != n:
+                self._pos -= 1             # n may be the start of the next message
+                continue
+            return t, self._read(n)
 
     def _expect(self, kind):
         while True:
@@ -178,7 +200,7 @@ class BridgeLink:
         t_end = time.time() + max(timeout, 0.02)
         try:
             # bounded: on a busy bus the stream never stops, so return what arrived in time
-            while (self.ser.in_waiting or not self.stream) and time.time() < t_end:
+            while (self.ser.in_waiting or len(self._buf) > self._pos or not self.stream) and time.time() < t_end:
                 try:
                     t, payload = self._message()
                 except TimeoutError:

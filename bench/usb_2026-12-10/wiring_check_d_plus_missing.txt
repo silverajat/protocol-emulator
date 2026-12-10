@@ -1,0 +1,6 @@
+idle before: D- (J3 pin 3) = 1, D+ (J3 pin 4) = 1   (nothing plugged: both 1 from the board pull-ups; a low-speed device on a host: D- 1, D+ 0)
+recording both lines for 15 s: UNPLUG and PLUG the USB cable now
+idle after:  D- = 1, D+ = 1
+D- (J3 pin 3, white): 3788 edges; 1930 gaps inside packets, shortest 3 clocks; 1913 look like low-speed bits, 1 faster than low speed
+   first gaps (clocks): 3 264 36 36 36 36 36 35 35 35 35 35 35 35 35 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 18 18 18 18
+D+ (J3 pin 4, green): no edges at all

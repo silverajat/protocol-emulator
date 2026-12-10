@@ -616,15 +616,16 @@ def cmd_sdcard(h, args):
 def cmd_usbkbd(h, args):
     """The chip as a low-speed USB keyboard: it enumerates on a laptop or phone and types.
     Wiring: cut USB cable, D- (white) to J3 pin 3, D+ (green) to J3 pin 4, ground to GND,
-    1.5 kOhm from D- to 3.3 V, the red 5 V wire left unconnected. Plug it in after "ready"."""
+    1.5 kOhm from D- to J3 pin 8 (the chip switches it on: soft attach), 2k from D+ to GND,
+    the red 5 V wire left unconnected. The cable can stay plugged in."""
     from pemu import usb
     link = h.link
     kb = usb.Keyboard(h, CLK_HZ, log=print)
     kb.start()
     if hasattr(link, 'stream_on'):
         link.stream_on(1)
-    print('USB keyboard on the protocol emulator: D- J3 pin 3, D+ J3 pin 4')
-    print('ready: plug the USB cable into the laptop or phone now')
+    print('USB keyboard on the protocol emulator: D- J3 pin 3, D+ J3 pin 4, pull-up J3 pin 8')
+    print('attached: the chip has switched on its D- pull-up, the host should find it now')
     t_end, typed_at, said = time.time() + args.seconds, None, False
     try:
         while time.time() < t_end:
@@ -648,6 +649,9 @@ def cmd_usbkbd(h, args):
         if hasattr(link, 'stream_on'):
             link.stream_on(0)
         h.write(R.CTRL, 0)
+        if hasattr(link, 'reset_chip'):
+            link.reset_chip()                           # pins back to inputs: detaches from USB
+        print('detached')
     return bool(said)
 
 

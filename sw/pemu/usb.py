@@ -16,8 +16,9 @@ PID = dict(OUT=0xE1, IN=0x69, SOF=0xA5, SETUP=0x2D, DATA0=0xC3, DATA1=0x4B,
 PID_NAME = {v: k for k, v in PID.items()}
 SYNC = [0, 0, 0, 0, 0, 0, 0, 1]
 
-# chip pins (uio): D- and D+ next to each other (the RX engine reads them as a pair)
-DM, DP, GO, K1, K2 = 0, 1, 2, 3, 4
+# chip pins (uio): D- and D+ next to each other (the RX engine reads them as a pair); ATTACH
+# carries the 1.5k pull-up to D- (J3 pin = uio + 3: D- 3, D+ 4, ATTACH 8; GO/K1/K2 stay unconnected)
+DM, DP, GO, K1, K2, ATTACH = 0, 1, 2, 3, 4, 5
 
 
 # ---------------------------------------------------------------- coding
@@ -148,7 +149,7 @@ def raw_capture_levels(raw_bits):
 def rx_config(clk_hz):
     per = round(clk_hz / 1.5e6)
     return EngineConfig(serial=True, in_base=DM, jmp_pin=DM, resync_pin=DM, resync_edge=3,
-                        set_base=GO, set_cnt=3, in_shr=True, out_shr=True, autopush=True,
+                        set_base=GO, set_cnt=4, in_shr=True, out_shr=True, autopush=True,
                         bt_period=per, bt_point=per // 2)
 
 
@@ -290,7 +291,7 @@ class Keyboard:
         rt, req, val, idx, ln = s[0], s[1], s[2] | s[3] << 8, s[4] | s[5] << 8, s[6] | s[7] << 8
         self.events.append(('setup', s.hex()))
         self.last_setup = self.now()
-        self.queue, self.fresh = [], True
+        self.queue = []
         if self.loaded and not self._idle():         # a packet for a transfer the host gave up on
             self.restart()
         if rt == 0x80 and req == 6:
@@ -330,11 +331,7 @@ class Keyboard:
     # -- the main loop step: feed it the RX words, it keeps the chip loaded
     def feed(self, words):
         for w in words:
-            if w == self.NAK_WORD and not self.buf:
-                # NAKs while a packet is loaded, or just after it went, were sent before it
-                if not self.loaded and self.now() - self.sent_at > self.settle:
-                    self.asked = True
-            elif w == 0:
+            if w == 0:
                 if self.buf:
                     self.packet(self.buf)
                 self.buf = []
@@ -355,20 +352,22 @@ class Keyboard:
             self.setup(pl)
         else:
             self.events.append(('out', pl.hex()))
+            if not pl and self.loaded and not self._idle():
+                self.restart()                       # status stage of a read the host cut short:
+                self.queue, self.ctrl = [], False    # drop the rest before the host moves on
 
     def service(self):
-        """Keep the chip loaded: the first packet of a control transfer at once, every later one
-        (and the key reports) only when the chip says the host is asking for it."""
+        """Keep the chip loaded: the next packet as soon as the last one has gone out."""
         if self.loaded and self._idle():
-            self.loaded, self.sent_at, self.asked = False, self.now(), False
+            self.loaded, self.sent_at = False, self.now()
             if not self.queue:
                 self.ctrl = False
         if self.loaded:
             return
-        if self.queue and (self.fresh or self.asked):
+        if self.queue:
             self._load(self.queue.pop(0))
-        elif (self.asked and not self.queue and self.configured and self.hid_ready and self.reports
-              and not self.ctrl and self.now() - self.last_setup > self.quiet):
+        elif (self.configured and self.hid_ready and self.reports and not self.ctrl
+              and self.now() - self.last_setup > self.quiet):
             # endpoint 1 (the keyboard): the chip cannot tell IN tokens for EP0 and EP1 apart, so
             # a key report is only queued once the host has stopped sending control requests
             pid = PID['DATA1' if self.ep1_toggle else 'DATA0']
@@ -376,4 +375,4 @@ class Keyboard:
             self._load(line_levels(pid, self.reports.pop(0)))
         else:
             return
-        self.loaded, self.fresh, self.asked = True, False, False
+        self.loaded = True

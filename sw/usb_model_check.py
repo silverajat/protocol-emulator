@@ -190,6 +190,11 @@ class UsbHost:
         log = self.log
         while not self.attached:
             yield None
+        n = 0
+        while n < 3000:                       # attach: D- held high (by the device) for a while
+            n = n + 1 if LEVEL[self.line] == 'J' else 0
+            yield None
+        log('host: a low-speed device attached')
         yield from self.idle(50)
         yield from self.reset()
         # asks for 64 bytes of the device descriptor. Windows stops after the first packet (with
@@ -250,7 +255,8 @@ class UsbBoard(ModelBoard):
         ui, uio = super()._pins()
         c = self.core
         lines = []
-        for pin, pull in ((usb.DP, 0), (usb.DM, 1)):
+        att = (c.uio_oe & c.uio_out) >> usb.ATTACH & 1    # the 1.5k pull-up hangs from ATTACH
+        for pin, pull in ((usb.DP, 0), (usb.DM, att)):
             dev = c.uio_oe >> pin & 1
             host = self.usb.drive is not None
             if dev and host:

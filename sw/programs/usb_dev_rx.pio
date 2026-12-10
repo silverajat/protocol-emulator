@@ -3,21 +3,23 @@
 ;   DATA0/DATA1 from the host  -> captured for the laptop, then ACK
 ;   IN token                    -> the queued packet if the laptop has queued one, else NAK
 ;   SETUP/OUT tokens, handshakes, keep-alives and bus resets -> ignored
-; It tells the two TX engines what to send on three pins: GO, K1 (1 = handshake), K2 (1 = ACK).
+; It tells the two TX engines what to send on three pins: GO, K1 (1 = handshake), K2 (1 = ACK),
+; and holds a fourth pin, ATTACH, high: the 1.5k pull-up on D- hangs from it, so the device only
+; appears on the bus once this program runs (soft attach, as real USB devices do).
 ;
 ; Config: SERIAL, IN_BASE = JMP_PIN = RESYNC_PIN = D- (D+ must be IN_BASE + 1), RESYNC_EDGE both,
-;         SET window = GO, K1, K2 (3 pins), IN_SHR, OUT_SHR, AUTOPUSH (32),
+;         SET window = GO, K1, K2, ATTACH (4 pins), IN_SHR, OUT_SHR, AUTOPUSH (32),
 ;         BT_PERIOD = clock / 1.5 MHz, BT_POINT = BT_PERIOD / 2.
 ; Raw bits are the D- level (J = 1, K = 0), still NRZI coded and stuffed: the laptop decodes them.
-;          The program fills all 42 words left by usb_dev_tx.pio (64 in total).
 ; RX FIFO: for every DATA packet, its raw bits from SYNC bit 2 onwards (bit 0 first), the last
-;          word aligned down, then a 0 word as the end marker (stuffing never allows 32 equal bits);
-;          for every IN token answered with NAK, the word 0x28000000 (the host is waiting).
+;          word aligned down, then a 0 word as the end marker (stuffing never allows 32 equal bits).
+;          (Reporting every NAKed IN too was tried: a host retries thousands of times a second,
+;          more than the LED board's link to the laptop carries.)
 ; TX FIFO: one word per queued packet ("the TX engines hold a complete packet").
 .program usb_dev_rx
 init:
-    set pins, 0
-    set pindirs, 7          ; GO, K1, K2 are outputs, low (Y = 0 returns here, then into top)
+    set pins, 8             ; GO, K1, K2 low, ATTACH high
+    set pindirs, 15         ; (Y = 0 returns here, then falls into top)
 top:
     wait 0, pin, 0          ; D- low: a K (start of packet) or an SE0
     nop.p                   ; middle of the first bit
@@ -40,7 +42,7 @@ dend:
     push align
     push                    ; end marker
     wait 1, pin, 0          ; end of the EOP
-    set pins, 7 [7]         ; GO, handshake, ACK
+    set pins, 15 [7]        ; GO, handshake, ACK (and ATTACH)
     jmp rel
 tok:
     jmp.p pin, eop          ; PID bit 2 raw 1: SETUP, ignore (its DATA0 follows)
@@ -49,15 +51,14 @@ tok:
     jmp eop
 resp:
     jmp txrdy, have
-    push noblock            ; tell the laptop the host is asking (0x28000000: just SYNC bits 2-7)
-    set pins, 3 [7]         ; GO, handshake, NAK
+    set pins, 11 [7]        ; GO, handshake, NAK
     jmp rel
 have:
     pull                    ; take the laptop's "packet queued" word
-    set pins, 1 [7]         ; GO, data
+    set pins, 9 [7]         ; GO, data
 rel:
     nop [7]                 ; hold the request while both TX engines read it
-    set pins, 0
+    set pins, 8
     set y, 0                ; skip our own packet, then back to the top
 eop:
     jmp.p pin, eop          ; J
