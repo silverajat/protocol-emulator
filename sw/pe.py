@@ -613,6 +613,50 @@ def cmd_sdcard(h, args):
     return True
 
 
+def cmd_mic(h, args):
+    """The LED board's I2S microphone, read by the chip (one engine, programs/i2s_mic.pio):
+    a live sound meter. Talk, clap or play music near the board."""
+    from pemu import mic
+    link = h.link
+    p = program('i2s_mic', 0)
+    h.write(R.CTRL, 0)
+    h.load(0, mic.config(CLK_HZ).for_program(p), p)
+    if hasattr(link, 'stream_on'):
+        link.stream_on(1)
+    h.write(R.CTRL, 0x11)
+    print(f'I2S microphone on the protocol emulator: SCK {mic.F_SCK / 1e6:.2f} MHz, '
+          f'{mic.frame_rate(CLK_HZ):.0f} samples/s, 24-bit')
+    log = open(args.log, 'w') if args.log else None
+    if log:
+        log.write('t_s,level_dbfs,samples\n')
+    t0 = time.time()
+    floor, buf, nxt, claps = None, [], t0 + 0.1, 0
+    try:
+        while time.time() - t0 < args.seconds:
+            buf += [mic.sample(w) for e, w in link.poll_stream(0.02) if e == 0]
+            if time.time() < nxt:
+                continue
+            nxt += 0.1
+            lv = mic.dbfs(buf)
+            n, buf = len(buf), []
+            floor = lv if floor is None else min(floor + 0.3, lv) if lv < floor + 6 else floor + 0.05
+            bar = '#' * max(0, min(50, int((lv + 90) * 50 / 80)))
+            tag = ''
+            if n and lv > floor + 18:
+                tag = '  <-- CLAP!' if lv > -30 else '  <-- loud'
+                claps += lv > -30
+            print(f'{time.time() - t0:5.1f} s {lv:6.1f} dB |{bar:<50}|{tag}')
+            if log:
+                log.write(f'{time.time() - t0:.2f},{lv:.1f},{n}\n')
+    finally:
+        if hasattr(link, 'stream_on'):
+            link.stream_on(0)
+        h.write(R.CTRL, 0)
+        if log:
+            log.close()
+    return True
+
+
 def cmd_usbkbd(h, args):
     """The chip as a low-speed USB keyboard: it enumerates on a laptop or phone and types.
     Wiring: cut USB cable, D- (white) to J3 pin 3, D+ (green) to J3 pin 4, ground to GND,
@@ -695,6 +739,9 @@ def main():
     p = sub.add_parser('sdcard')
     p.add_argument('--khz', type=int, default=400)
     p.add_argument('--loop', action='store_true', help='wiring check with J3 pin 7 jumpered to pin 8')
+    p = sub.add_parser('mic')
+    p.add_argument('--seconds', type=float, default=30)
+    p.add_argument('--log', default='', help='CSV of the levels')
     p = sub.add_parser('usbkbd')
     p.add_argument('text', nargs='?', default='hello from my chip!')
     p.add_argument('--seconds', type=float, default=90)

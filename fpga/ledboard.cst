@@ -32,7 +32,7 @@ IO_PORT "led0_n" IO_TYPE=LVCMOS33 DRIVE=8;
 IO_LOC "led1_n" 75;
 IO_PORT "led1_n" IO_TYPE=LVCMOS33 DRIVE=8;
 
-// RGB strip MOSFET gates and microphone clocks, held off
+// RGB strip MOSFET gates, and the I2S microphone (clocks low unless the chip runs it)
 IO_LOC "pwm_r" 71;
 IO_PORT "pwm_r" IO_TYPE=LVCMOS33 DRIVE=8;
 IO_LOC "pwm_g" 72;
@@ -43,5 +43,7 @@ IO_LOC "i2s_sck" 82;
 IO_PORT "i2s_sck" IO_TYPE=LVCMOS33 DRIVE=8;
 IO_LOC "i2s_ws" 81;
 IO_PORT "i2s_ws" IO_TYPE=LVCMOS33 DRIVE=8;
+IO_LOC "i2s_sd" 80;
+IO_PORT "i2s_sd" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
 IO_LOC "ir_in" 79;
 IO_PORT "ir_in" IO_TYPE=LVCMOS33 PULL_MODE=UP;

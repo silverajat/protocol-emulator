@@ -14,6 +14,9 @@
  *   ui_in[7]    <- IR receiver module (U7, FPGA pin 79): low during a 38 kHz burst
  *   uo_out[4:2] -> RGB strip MOSFETs, inverted (a chip output low = that colour on), so the
  *                  outputs' reset level (high) leaves the strip off
+ *   I2S microphone (ICS-43434, L/R low = left slot): while the chip drives uio6 and uio7 and
+ *                  not uio5, uio6 is its SCK, uio7 its WS and its SD comes back on uio5 (in place
+ *                  of J3 pin 8). Otherwise the mic's clocks are held low (the mic sleeps).
  *
  * Clock: the board's 27 MHz oscillator drives the chip directly. Programs scale their dividers
  * to the clock, so everything that runs here at 27 MHz runs on the chip at 60 MHz.
@@ -32,8 +35,9 @@ module ledboard_top (
     output wire       pwm_r,    // pin 71, strip MOSFET gates
     output wire       pwm_g,    // pin 72
     output wire       pwm_b,    // pin 73
-    output wire       i2s_sck,  // pin 82, microphone clock: held low
-    output wire       i2s_ws    // pin 81
+    output wire       i2s_sck,  // pin 82, microphone clock
+    output wire       i2s_ws,   // pin 81
+    input  wire       i2s_sd    // pin 80, microphone data
 );
 
   // Power-on reset for the harness: about 39 ms after configuration.
@@ -76,7 +80,8 @@ module ledboard_top (
       assign j3[i] = uio_oe[i] ? uio_out[i] : 1'bz;
     end
   endgenerate
-  assign uio_in = j3;
+  wire mic_mode = uio_oe[6] & uio_oe[7] & ~uio_oe[5];
+  assign uio_in = {j3[7:6], mic_mode ? i2s_sd : j3[5], j3[4:0]};
 
   assign led0_n = ~uo_out[6];
   assign led1_n = ~uo_out[7];
@@ -84,7 +89,7 @@ module ledboard_top (
   assign pwm_r   = ~uo_out[2];
   assign pwm_g   = ~uo_out[3];
   assign pwm_b   = ~uo_out[4];
-  assign i2s_sck = 1'b0;
-  assign i2s_ws  = 1'b0;
+  assign i2s_sck = mic_mode & uio_out[6];
+  assign i2s_ws  = mic_mode & uio_out[7];
 
 endmodule

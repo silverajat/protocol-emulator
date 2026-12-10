@@ -1,0 +1,25 @@
+; I2S microphone receiver (ICS-43434 with L/R low: it answers in the left slot, while WS is low).
+; The chip is the I2S controller: it makes SCK and WS, and reads SD on every SCK rising edge.
+;
+; Config: SERIAL + CLK (clk_pin = SCK, CPOL 0, CPHA 0: SD sampled just after the rising edge),
+;         CLKDIV = clock / (4 * f_SCK) - 1, SET window = SCK, WS (2 pins), IN_BASE = SD,
+;         shift left (first bit ends up at the top), no autopush.
+; RX FIFO: one left-slot word every 4 frames (the LED board's link carries ~14,000 words a second):
+;          bit 31 is the I2S one-clock delay, bits 30..7 the 24-bit two's complement sample.
+.program i2s_mic
+    set pindirs, 3          ; SCK and WS are outputs
+.wrap_target
+    set pins, 0             ; WS low: the mic's slot
+    in pins, 32
+    push noblock            ; keep this one
+    set x, 2
+    set pins, 2             ; WS high: the empty right slot still needs its 32 clocks
+    in pins, 32
+skip:
+    set pins, 0             ; three more frames, not kept
+    in pins, 32
+    set pins, 2
+    in pins, 32
+    mov isr, null
+    jmp x--, skip
+.wrap
