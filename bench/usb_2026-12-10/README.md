@@ -10,6 +10,7 @@ pre-loading each packet. The LED board's FPGA plays the chip at 27 MHz.
 | Host | Windows 11 laptop, USB-C port |
 | Wiring | cut USB-C cable: D- (white) J3 pin 3, D+ (green) J3 pin 4, CC (blue) 5k to GND, braid to GND, 5 V left unconnected; 1.55k (1k + 330 + 220) from D- to J3 pin 8 (ATTACH: the chip switches its pull-up on); 2k from D+ to GND (overrides the FPGA's weak pull-up on that pin) |
 | Result | `first_enumeration_windows.txt`: Windows read the device, configuration, string and HID report descriptors, configured it, and the chip typed "hello from my chip!" into Notepad |
+| Phone | `samsung_phone_filmed.txt` (the take in the video): a Samsung phone over USB-C, no adapter. 11 requests, then the chip typed into Samsung Notes; the phone's on-screen keyboard disappears the moment it finds the chip |
 
 What went wrong first, and what it taught:
 1. The D+ jumper to J3 pin 4 was missing. `usb_diag.py` (edge recorder on both lines) showed

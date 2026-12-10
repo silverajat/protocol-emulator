@@ -1,0 +1,16 @@
+USB keyboard on the protocol emulator: D- J3 pin 3, D+ J3 pin 4, pull-up J3 pin 8
+attached: the chip has switched on its D- pull-up, the host should find it now
+  GET_DESCRIPTOR device (64 bytes)
+  SET_ADDRESS 1
+  GET_DESCRIPTOR device (18 bytes)
+  GET_DESCRIPTOR configuration (9 bytes)
+  GET_DESCRIPTOR configuration (34 bytes)
+  GET_DESCRIPTOR string 0 (255 bytes)
+  GET_DESCRIPTOR string 2 (255 bytes)
+  GET_DESCRIPTOR string 1 (255 bytes)
+  SET_CONFIGURATION 1
+  HID class request 0xa
+  GET_DESCRIPTOR HID report (45 bytes)
+enumerated as "Protocol Emulator chip": typing in 3 s (put the cursor in a text box)
+typing: hello from my chip!
+done typing
