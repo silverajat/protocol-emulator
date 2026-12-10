@@ -559,7 +559,11 @@ def cmd_sdcard(h, args):
 
     print(f'SD card over SPI at {args.khz} kHz: J3 pin 5 CLK, 6 CS, 7 MOSI (card CMD), 8 MISO (card DAT0)')
     xfer([0xFF] * 10, sel=False)                       # >= 74 clocks with CS high: SPI-mode wake-up
-    r1, _ = cmd(0, 0, 0x95)
+    for attempt in range(8):                           # some cards need CMD0 a few times
+        r1, _ = cmd(0, 0, 0x95)
+        if r1 == 0x01:
+            break
+        xfer([0xFF] * 4, sel=False)
     print(f'  CMD0  (go idle)          R1 = 0x{r1:02x}', '(idle: card answered)' if r1 == 0x01 else '(expected 0x01)')
     if r1 != 0x01:
         print('no card answering: check the wiring, 3.3 V, and a 10k pull-up on MISO')
