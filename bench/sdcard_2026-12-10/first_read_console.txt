@@ -1,0 +1,11 @@
+SD card over SPI at 100 kHz: J3 pin 5 CLK, 6 CS, 7 MOSI (card CMD), 8 MISO (card DAT0)
+  CMD0  (go idle)          R1 = 0x01 (idle: card answered)
+  CMD8  (voltage check)    R1 = 0x01, echo 000001aa (SD v2 or later)
+  ACMD41 (start up)        R1 = 0x00 after 0.24 s (ready)
+  CMD58 (OCR)              c0ff8000 (high capacity: SDHC/SDXC)
+  CMD10 (CID)              035744534833324780567724e60142d9
+  CMD9  (CSD)              400e0032db790000edc87f800a4040e5
+
+  maker   0x03 SanDisk, OEM "WD"
+  product "SH32G", revision 8.0, serial 567724e6
+  made    2020-02, capacity 31.9 GB

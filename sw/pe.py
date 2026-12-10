@@ -613,6 +613,44 @@ def cmd_sdcard(h, args):
     return True
 
 
+def cmd_usbkbd(h, args):
+    """The chip as a low-speed USB keyboard: it enumerates on a laptop or phone and types.
+    Wiring: cut USB cable, D- (white) to J3 pin 3, D+ (green) to J3 pin 4, ground to GND,
+    1.5 kOhm from D- to 3.3 V, the red 5 V wire left unconnected. Plug it in after "ready"."""
+    from pemu import usb
+    link = h.link
+    kb = usb.Keyboard(h, CLK_HZ, log=print)
+    kb.start()
+    if hasattr(link, 'stream_on'):
+        link.stream_on(1)
+    print('USB keyboard on the protocol emulator: D- J3 pin 3, D+ J3 pin 4')
+    print('ready: plug the USB cable into the laptop or phone now')
+    t_end, typed_at, said = time.time() + args.seconds, None, False
+    try:
+        while time.time() < t_end:
+            kb.feed([w for e, w in link.poll_stream(0.002) if e == 0])
+            kb.service()
+            if kb.hid_ready and typed_at is None:
+                typed_at = time.time() + args.wait
+                print(f'enumerated as "Protocol Emulator chip": typing in {args.wait:.0f} s '
+                      '(put the cursor in a text box)')
+                if args.notepad and os.name == 'nt':
+                    import subprocess
+                    subprocess.Popen(['notepad.exe'])        # gets the focus: the chip types into it
+            if typed_at and time.time() > typed_at and not said:
+                kb.type(args.text)
+                print(f'typing: {args.text}')
+                said = True
+            if said and not kb.reports and not kb.loaded and not kb.ctrl and said is True:
+                print('done typing')
+                said = 'done'
+    finally:
+        if hasattr(link, 'stream_on'):
+            link.stream_on(0)
+        h.write(R.CTRL, 0)
+    return bool(said)
+
+
 def cmd_peek(h, args):
     print(f'0x{h.read(int(args.addr, 0)):08x}')
     return True
@@ -653,6 +691,11 @@ def main():
     p = sub.add_parser('sdcard')
     p.add_argument('--khz', type=int, default=400)
     p.add_argument('--loop', action='store_true', help='wiring check with J3 pin 7 jumpered to pin 8')
+    p = sub.add_parser('usbkbd')
+    p.add_argument('text', nargs='?', default='hello from my chip!')
+    p.add_argument('--seconds', type=float, default=90)
+    p.add_argument('--wait', type=float, default=4, help='seconds between enumeration and typing')
+    p.add_argument('--notepad', action='store_true', help='open Notepad once enumerated (Windows)')
     p = sub.add_parser('lights')
     p.add_argument('--leds', type=int, default=115)
     p.add_argument('--pin', type=int, default=0, help='uio pin (J3 pin = this + 3)')
