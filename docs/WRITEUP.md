@@ -2,26 +2,27 @@
 
 *Rajat Gupta, Year 2 Electrical Engineering, National University of Singapore. Tiny Tapeout, IHP 130 nm (SG13CMOS5L), 8x4 tiles.*
 
-> Sections marked **[after the bench]** are filled in once the hardware demos are filmed.
+> Sections marked **[after the bench]** are still being filled in from the hardware footage.
+> A use-of-AI section (§10) is still to be written.
 
 ## 1. Introduction
 
-I am on the NUS Mars Rovers team, where I design the power distribution boards and work on the sensors and the motor CAN bus. While testing the drive train, I kept running into the same problem: one test needs a CAN bus to command the CubeMars motors, an I2C bus to read the power monitor and an SPI bus to sample the current sense, and every bus comes from a different chip or a different microcontroller peripheral, each with its own timing and quirks. If the three buses are not on one clock, it is also hard to line up what the motor was told with what the power board saw.
+I am on the NUS Mars Rovers team, where I design the power distribution boards and work on the sensors and the motor CAN bus. While testing the drive train, I kept running into the same problem: one test needs a CAN bus to command the CubeMars motors, an I2C bus to read the power monitor and an SPI bus to sample the current sense, and every bus comes from a different chip or a different microcontroller peripheral, each with its own timing and quirks. If the buses are not on one clock, it is also hard to line up what the motor was told with what the power board saw.
 
 Jane Street's challenge asks for an open-source protocol emulator ASIC: a small chip with an instruction set built for reading pins, writing pins and counting cycles precisely enough that a real protocol can be written as software. This matched my problem exactly, so the question I set myself was:
 
-**Can one small chip be programmed to speak protocols it was not designed for, including all three buses of my rover bench at the same time, while being verified well enough to tape out?**
+**Can one small chip be programmed to speak protocols it was not designed for, including running several of my rover bench's buses at once, while being verified well enough to tape out?**
 
-What I built: a chip with three small engines that share a program memory. The engines know nothing about any protocol. They provide generic pieces (shift registers, FIFOs, a bit timer that locks onto bus edges, a bit stuffer, a CRC unit, a clocked serial shifter), and the protocol is a short program of 4 to 49 sixteen-bit words. One engine is a full CAN 2.0 node, the other two are an I2C master and an SPI master, and all three programs fit in the 64-word program memory together and run at once. In total I wrote 22 programs for it, most of them after the hardware was finished.
+What I built: a chip with three small engines that share a program memory. The engines know nothing about any protocol. They provide generic pieces (shift registers, FIFOs, a bit timer that locks onto bus edges, a bit stuffer, a CRC unit, a clocked serial shifter), and the protocol is a short program of 4 to 49 sixteen-bit words. One engine is a full CAN 2.0A/B data-frame node, another an I2C master, another an SPI master, and the three bench programs fit in the 64-word program memory together. In total there are 28 programs, and six of them were written in December, weeks after the hardware was frozen, with no change to the RTL (§4).
 
 | At a glance | |
 |---|---|
 | Engines | 3, sharing a 64 x 16-bit program memory and a 32-bit cycle counter |
-| Programs | 22, from WS2812 LEDs to CAN with arbitration and ARM Serial Wire Debug |
+| Programs | 28, from WS2812 LEDs to CAN with arbitration and ARM Serial Wire Debug |
 | Clock | rated 40 MHz, signed off at the slow corner (1.08 V, 125 C); the layout has slack up to 57 MHz there and 90 MHz at the typical corner |
-| Area | 51% of the 8x4-tile core, 3,286 flip-flops |
+| Area | 51% of the 8x4-tile core (routing-limited: the busiest metal layer is 91-96% full), 3,286 flip-flops |
 | Written in | Verilog, then again in Hardcaml; the taped-out Verilog is generated from Hardcaml and formally proven equal to the hand-written version |
-| Verified by | a golden model compared on every clock, protocol tests against device models, formal proofs, coverage, gate-level simulation |
+| Verified by | a golden model compared on every clock, 32 cocotb tests against device models, formal proofs with planted bugs, 99% toggle coverage, gate-level simulation |
 
 ## 2. Background
 
@@ -29,18 +30,27 @@ What I built: a chip with three small engines that share a program memory. The e
 
 Almost every wire protocol is built from the same few things: bits that leave and arrive at the right moments, shift registers that turn words into bits and back, and some framing around them (start and stop bits, bit stuffing, CRCs, acknowledgements). UART, for example, is a start bit, eight data bits and a stop bit at a fixed rate. CAN adds arbitration (two nodes can start sending at once, and the one sending a 0 wins), bit stuffing (after five equal bits the sender adds an opposite bit so the receivers can stay in sync) and a 15-bit CRC. Therefore, if a chip provides these pieces in a general form, each protocol only needs a small program to arrange them.
 
-### What already exists
+### What already exists, and what this adds
 
 This idea is not new, and I based my design on what already works:
 
 - **RP2040 / RP2350 PIO** (Raspberry Pi): small state machines with a nine-instruction ISA, used for VGA, WS2812 and extra UARTs. My instruction set is close to PIO on purpose, so the programming model is familiar.
 - **TI PRU, NXP FlexIO, XMOS**: other small cores or blocks for timed pin control.
 
-These are all built into larger proprietary chips. What mine adds is that it is a standalone open-source chip, and that it has the pieces PIO lacks for bus protocols: a bit timer that follows the other device's clock, a hardware bit stuffer, a CRC unit, bus monitoring for arbitration, and a shared timestamp counter. These are explained in section 3.
+These are all built into larger proprietary chips, and, crucially, **PIO is built for pins, not for framed buses.** When people use PIO for a real bus protocol, the framing falls back on the CPU. The clearest example is [can2040](https://github.com/KevinOConnor/can2040), the well-known software CAN stack for the RP2040: it puts the bit-level signalling on one PIO block, but the bit-stuffing, the CRC and the framing run on a Cortex-M0+ in interrupt handlers with DMA, and it does not implement error frames. [Pico-PIO-USB](https://github.com/sekigon-gonnoc/Pico-PIO-USB) does low-speed USB with a whole PIO block (3 state machines, all 32 instructions) plus a 1 ms CPU timer and interrupt service routines.
+
+What my chip adds is exactly the pieces PIO lacks for buses, so that the framing lives *in the engine* instead of on a CPU: a bit timer that follows the other device's clock, a hardware bit stuffer, a CRC unit, bus monitoring for arbitration, and a shared timestamp counter. The effect is concrete and measurable in program size:
+
+| Job | A PIO-based approach today | This chip |
+|---|---|---|
+| CAN 2.0 | can2040: bit-level on one PIO block, but stuffing, CRC-15 and framing on the Cortex-M0+ in interrupts, plus DMA; no error frames | `can.pio`: one 45-word engine is the whole data-frame node — arbitration, hardware stuffing, CRC-15, ACK, timestamp — with **no CPU in the bit loop**; the host only loads the program and reads back frames |
+| Low-speed USB | Pico-PIO-USB: a full PIO block (3 state machines, 32 instructions) + a 1 ms CPU timer + ISRs | `usb_dev_*`: 63 of 64 words across the 3 engines do the live bit timing and packet classify/respond. NRZI, stuffing and CRC are precomputed on the host — an honest split, the same shape as can2040's, but on engines never designed for USB |
+
+The CAN row is the heart of the argument: a 45-word program that is a complete data-frame node with the CPU out of the bit loop is something the PIO programming model cannot do without the host, and it is what the on-chip stuffer, CRC and MONITOR mode buy. The pieces are explained next.
 
 ### The constraints
 
-Tiny Tapeout gives each design a fixed area of tiles and a small number of pins. The 8x4 tile size is one of the largest available, but it still has to hold the engines, their FIFOs and the program memory, which is made of ordinary flip-flops (1,024 bits of it). There are 24 digital pins: 4 for the host SPI port, 1 for an interrupt, and 19 for protocols. The chip is built with the open-source flow (Yosys for synthesis, OpenROAD through LibreLane for place and route) in GitHub Actions, which stops any job after 6 hours. This limit ended up shaping a lot of my decisions (section 5).
+Tiny Tapeout gives each design a fixed area of tiles and a small number of pins. The 8x4 tile size is one of the largest available, but it still has to hold the engines, their FIFOs and the program memory, which is made of ordinary flip-flops (1,024 bits of it). There are 24 digital pins: 4 for the host SPI port, 1 for an interrupt, and 19 for protocols. The chip is built with the open-source flow (Yosys for synthesis, OpenROAD through LibreLane for place and route) in GitHub Actions, which stops any job after 6 hours. This limit ended up shaping a lot of my decisions (§5).
 
 ## 3. Architecture
 
@@ -71,10 +81,10 @@ The engines are deliberately protocol-agnostic. Every extra piece of hardware wa
 | Bit timer with edge resync | Counts bit periods. Any bus edge restarts the count, so the timer follows the transmitter's clock instead of drifting | UART RX, CAN, Manchester, DMX |
 | Two pacing points | A paced pin write waits for the next bit start; any other paced instruction waits for the sample point. This means one engine can drive a bit and read it back in the same bit time | CAN TX with arbitration, UART TX/RX, 1-Wire slots |
 | Serial unit | `IN/OUT PINS, n` moves n bits through one pin, one per tick, with an optional generated clock (CPOL/CPHA), duplex sampling and clock stretching | SPI (all modes), I2C, CAN fields, UART bytes |
-| Bit stuffer | Both-levels (CAN) or ones (USB) stuffing on transmit, destuffing on receive, including a stuff bit straight after a field | CAN, USB, HDLC-style |
+| Bit stuffer | Both-levels (CAN) or ones-mode stuffing on transmit, destuffing on receive, including a stuff bit straight after a field | CAN, HDLC-style. (USB's NRZI stuffing is done on the host, because it has to happen after NRZI encoding) |
 | CRC unit | Any width from 1 to 32 bits, any polynomial, fed from the bits sent or received | CAN (CRC-15), 1-Wire (CRC-8), CRC-32 |
-| Monitor mode | "Does the bus equal the last bit I sent?" as a jump condition, and no resync on my own dominant bits | CAN arbitration and bit errors |
-| Shared TIME | Every engine can read the same 32-bit cycle counter | timestamped CAN frames; lining up the three buses |
+| Monitor mode | "Does the bus equal the last bit I sent?" as a jump condition, and no resync on my own dominant bits | CAN arbitration, bit-error detection, the bus-off attack |
+| Shared TIME | Every engine can read the same 32-bit cycle counter | timestamped CAN frames; lining up buses on one clock |
 | `OUT PC` | A computed jump: a word from the host names the routine to run | I2C steps (start, byte, stop), 1-Wire steps |
 | `CTL BAUD` | An engine writes its own bit timer | auto-baud UART, changing rate mid-frame |
 
@@ -82,42 +92,49 @@ The engines are deliberately protocol-agnostic. Every extra piece of hardware wa
 
 | Program | Words | What it does |
 |---|---|---|
-| `can.pio` | 45 | CAN 2.0A/B node: receives and ACKs every good frame, transmits with arbitration and an ACK check, timestamps every start of frame |
+| `can.pio` | 45 | CAN 2.0A/B data-frame node: receives and ACKs every good frame, transmits with arbitration and an ACK check, timestamps every start of frame |
 | `can_fault.pio` | 49 | the CAN node plus fault injection (a frame sent with its CRC inverted), for device emulation |
+| `can_busoff.pio` | 22 | targeted bus-off attack: drive dominant over one chosen identifier's frames until that transmitter goes bus-off, other identifiers untouched (§4, uniqueness) |
+| `brs_tx.pio` | 19 | two bit rates in one frame, switched at the sample point (the CAN FD bit-rate switch) |
 | `i2c_master.pio` | 13 | START / repeated START / STOP, ACK/NACK, clock stretching |
-| `spi_master.pio` | 6 | any mode, full duplex, any length |
+| `spi_master.pio` / `spi_auto.pio` | 6 / 4 | SPI master, any mode, full duplex; the compact version uses autopull/autopush |
+| `spi_byte.pio` | 10 | SPI mode 0 with per-byte chip-select from the host (used for the SD card) |
 | `uart_tx.pio` / `uart_rx.pio` | 6 / 10 | 8N1, receiver locked to every edge, framing errors flagged |
 | `uart_autobaud.pio` | 37 | UART receiver that finds the sender's baud rate by itself |
-| `brs_tx.pio` | 19 | two bit rates in one frame, switched at the sample point (the CAN FD bit-rate switch) |
-| `ws2812.pio` | 6 | WS2812 / NeoPixel LED strips |
+| `ws2812.pio` / `ws2812_fill.pio` | 6 / 13 | WS2812 / NeoPixel strips; the fill version paints a whole strip from one colour word |
 | `onewire.pio` | 21 | 1-Wire master (DS18B20 temperature sensor) |
 | `manchester_tx.pio` / `manchester_rx.pio` | 12 / 12 | Manchester coding; the receiver recovers the clock from the data |
-| `ir_tx.pio` / `ir_nec_rx.pio` | 7 / 14 | IR remote on a 38 kHz carrier; NEC receiver using the bit timer |
+| `ir_tx.pio` / `ir_nec_rx.pio` | 8 / 14 | IR remote on a 38 kHz carrier; NEC receiver using the bit timer |
 | `dmx_tx.pio` | 15 | DMX512 stage lighting: break, mark-after-break, 8N2 at 250 kbit/s |
 | `rgb_pwm.pio` | 18 | three PWM channels (an RGB strip) from one engine |
-| `spi_auto.pio` | 4 | compact SPI master using autopull/autopush |
 | `crc32.pio` | 8 | CRC-32 (Ethernet, zip, PNG), bit-exact with zlib |
 | `swd.pio` | 28 | ARM Serial Wire Debug host: reads a Cortex-M's debug port |
+| `usb_dev_rx.pio` / `usb_dev_tx.pio` | 41 / 22 | low-speed USB HID device (63 of 64 words across the 3 engines) |
+| `i2s_mic.pio` | 13 | I2S controller reading an ICS-43434 microphone |
 | `servo.pio` | 8 | servo / ESC pulses |
-| `edge_capture.pio` / `pin_logger.pio` | 6 / 8 | edge timestamps and pin-change logs, for the tools below |
+| `edge_capture.pio` / `pin_logger.pio` | 6 / 8 | edge timestamps and pin-change logs, for the protocol detective |
 
-### Flexibility: protocols added after the hardware was finished
+### Flexibility: protocols added after the hardware was frozen
 
-The judging puts flexibility first, so I tested it the honest way: after the RTL was finished, I kept writing programs for protocols I had not designed for, and only changed the hardware when a protocol could not be done at all. Each of these needed something different:
+The judging puts flexibility first, so the honest test is the git history. The design RTL was frozen at commit `24a7166` on 22 November; nothing in `src/` or the Hardcaml hardware description has changed since (only tests and software have). **Six programs were written after that freeze, with no change to the hardware**, which is the strongest evidence I have that the engines are genuinely protocol-agnostic:
 
-- **WS2812** needs pulse-width coding: a 0 and a 1 are both a high pulse, just of different lengths.
-- **1-Wire** has the master and the device sharing one open-drain wire in time slots.
-- **Manchester** carries the clock inside the data, so the receiver waits 3/4 of a bit after each mid-bit edge and never mistakes an edge between bits for data.
-- **IR** needs a 38 kHz carrier switched on and off by marks and spaces; the NEC protocol itself is left to the host.
-- **SWD** uses one data wire that changes direction twice inside every transaction. With it, the chip can read and write an ARM microcontroller's debug port.
-- **DMX512** is the UART program plus a timed break.
-- **RGB PWM** drives three channels from one engine with no counters.
+| Program | Added | Commit | Needed from the hardware |
+|---|---|---|---|
+| `ws2812_fill.pio` | 9 Dec | `45a8faa` | the existing serial unit and delay field |
+| `spi_byte.pio` | 10 Dec | `ff75eff` | per-byte CS control from the host |
+| `usb_dev_rx.pio` / `usb_dev_tx.pio` | 10 Dec | `31b8e29` | the serial unit and pacing; NRZI/CRC on the host |
+| `i2s_mic.pio` | 10 Dec | `7e2514d` | the generated serial clock |
+| `can_busoff.pio` | 12 Dec | `8f7abaf` | MONITOR mode and edge resync |
 
-All of these pass against models in `test/test_more.py`.
+(I do not claim "most programs came after the freeze": the git log shows the first ~20 programs were written 19-21 November, alongside the RTL. The six above are the ones provably written against frozen hardware.) Each needed something different: WS2812 is pulse-width coding; 1-Wire shares one open-drain wire in time slots; Manchester carries the clock inside the data; IR is a 38 kHz carrier gated by marks and spaces; SWD turns one data wire around twice per transaction; DMX512 is UART plus a timed break; the I2S program makes the chip the clock master for a microphone. All pass against models in `test/`.
 
-Only one protocol idea needed new hardware: a receiver that does not know the baud rate in advance. I added one instruction, `CTL BAUD`, which lets an engine write its own bit timer (period and sample point from X). With it, `uart_autobaud.pio` times the sender's 'U' character with a 2-clock counting loop, divides the count by shifting, writes the bit timer and then receives normally. It receives at 10, 37 and 113 clocks per bit with nothing configured except the pins. The same instruction lets a program change rate in the middle of a frame, which is what CAN FD does: `brs_tx.pio` sends 16 bits at the nominal rate, switches at the sample point of the last one (CAN FD's BRS bit), sends 32 bits at the data rate and switches back. The test records the pin on every clock and matches the expected waveform exactly, at 40 -> 10 and 24 -> 4 clocks per bit. This shows the switching mechanism; a full CAN FD node (CRC-17/21, fixed stuff bits, 64-byte frames) would be a longer program. It cost 0.13% of the area; its timing cost is explained in section 5.
+Only one protocol idea ever needed new hardware: a receiver that does not know the baud rate in advance. I added one instruction, `CTL BAUD`, which lets an engine write its own bit timer (period and sample point from X). With it, `uart_autobaud.pio` times the sender's 'U' character with a 2-clock counting loop, divides by shifting, writes the bit timer and then receives normally, at 10, 37 and 113 clocks per bit with nothing configured except the pins. The same instruction lets a program change rate mid-frame, which is what CAN FD does (`brs_tx.pio`). It cost 0.13% of the area; its timing cost is in §5.
 
-The chip can also *recognise* protocols. `edge_capture.pio` timestamps a pin's edges, and the host's classifier names UART (and its baud rate), CAN, NEC IR, DMX512, WS2812, Manchester, SPI/I2C clocks or PWM from the timing alone.
+The chip can also *recognise* protocols. `edge_capture.pio` timestamps a pin's edges, and the host's classifier names UART (and its baud rate), CAN, NEC IR, DMX512, WS2812, Manchester, SPI/I2C clocks or PWM from the timing alone. This is used in the rover demo to discover an unknown bus (§7).
+
+### Uniqueness: a CAN test instrument in one chip
+
+Because the CAN node lives entirely in the engine, the chip can do things a normal CAN controller cannot, because a controller only ever sends and receives whole, well-formed frames. Running `can.pio`, `can_fault.pio` and `can_busoff.pio` in turn, the chip becomes a small CAN test instrument: it can **discover** an unknown bus's bitrate and talkers (the detective), **emulate** a device including a motor with injectable faults (`sw/motor_emu.py`), **inject** malformed frames (a deliberately wrong CRC), and run a **targeted bus-off attack** — watch for one chosen identifier, and drive a dominant bit over that transmitter's recessive bits so its transmit-error counter climbs by 8 each time, forcing it error-passive and then bus-off, while every other identifier is left untouched (the technique from Cho & Shin, CCS 2016). This is a bit-level manipulation that depends on MONITOR mode and edge resync; it is verified against the chip's golden model in `sw/can_attack_check.py` (selective injection, plus the bus-off trajectory from CAN's error-counter rules), and is to be run on a real bus in §7. **It is a security-research capability, demonstrated only on my own bench bus.**
 
 ## 5. Building it
 
@@ -133,7 +150,7 @@ My first complete design (4 engines, with configuration and program memory reada
 | IN and MOV share one source multiplexer | about 5,000 um^2 per engine |
 | The serial unit added back (+5%) | it made every program 2-4x shorter, which is what lets the bench fit in 64 words |
 
-The result is 51% utilisation of the 1.21 mm^2 core.
+The result is 51% utilisation of the 1.21 mm^2 core. That reads as half-empty, but the chip is **routing-limited, not cell-limited**: its busiest metal layer (Metal3) runs at 91-96% capacity, so the free area is what lets the wiring route at all.
 
 ### Timing closure
 
@@ -157,7 +174,7 @@ What I learned at each step:
 - **Resource sharing.** Yosys merged the three engines' shifters into shared multiplexer "supercells" and put one after the execute signal. The critical path was 86 logic levels; without sharing it is 59, for about 12% more cells. I turned sharing off.
 - **RTL path fixes, tried and backed out.** I rewrote two paths so that the stuff-bit decision and the bit counts no longer waited on the full shifter and the opcode decode, and proved each rewrite changed no register or output (`formal/equiv.sh`). Before layout the worst path went from 19.3 to 15.8 ns, but after routing it gained only 0.3 ns, because the real path was dominated by wires, not logic. Worse, at 22 ns the layout with them overloaded Metal3 (117% of capacity) and detailed routing could not finish within 6 hours. I backed them out; they stay in the history, proven.
 - **Wires were the real problem.** The timing report showed a small AOI gate driving 373 fF through a routing detour (7.2 ns slew, 5.2 ns on one gate, a quarter of the path). Spreading the placement to just above the utilisation and letting the resizer buffer any wire over 400 um removed most slew and capacitance violations and an hour of routing.
-- **A tight target, then a looser one.** At 22 ns the resizer upsizes the critical gates, which helped, but it also packs the critical cells together. This chip is right at the limit of its busiest routing layer (Metal3, about 96% used), so adding `CTL BAUD` (0.13% of the area) tipped the layout into detours and cost 2 ns. At 25 ns the placement relaxed, Metal3 dropped to 91%, detailed routing finished in about an hour, and the shorter wires made the real worst path 17.5 ns: faster than any 22 ns run. Therefore I rated the chip at 40 MHz (the speed it was signed off at), with measured slack up to 57 MHz.
+- **A tight target, then a looser one.** At 22 ns the resizer upsizes the critical gates, which helped, but it also packs the critical cells together. This chip is right at the limit of Metal3 (about 96% used), so adding `CTL BAUD` (0.13% of the area) tipped the layout into detours and cost 2 ns. At 25 ns the placement relaxed, Metal3 dropped to 91%, detailed routing finished in about an hour, and the shorter wires made the real worst path 17.5 ns: faster than any 22 ns run. Therefore I rated the chip at 40 MHz (the speed it was signed off at), with measured slack up to 57 MHz.
 
 Because a GDS run took 4 to 6 hours, I also wrote `tools/sta_lite.sh`, a pre-layout timing estimate. It synthesises with LibreLane's own ABC script, reads the IHP Liberty tables and names the critical path in about three minutes, so I could rank RTL ideas before spending a GDS run on them.
 
@@ -167,7 +184,7 @@ Signing off at the slow corner costs nothing in function: every protocol's timin
 
 ![Two descriptions of one chip, proven equal](img/hardcaml_flow.svg)
 
-After the chip was working and verified in Verilog, I rewrote it in [Hardcaml](https://github.com/janestreet/hardcaml), the OCaml library Jane Street uses to generate its own FPGA and ASIC designs (`hardcaml/`). I did it one module at a time, and proved each Hardcaml module equal to its Verilog original before starting the next (section 6 has the proofs).
+After the chip was working and verified in Verilog, I rewrote it in [Hardcaml](https://github.com/janestreet/hardcaml), the OCaml library Jane Street uses to generate its own FPGA and ASIC designs (`hardcaml/`). I did it one module at a time, and proved each Hardcaml module equal to its Verilog original before starting the next (§6 has the proofs).
 
 Writing it in Hardcaml changed a few things:
 
@@ -187,41 +204,48 @@ Because I cannot fix silicon after tapeout, I checked the chip in layers, where 
 |---|---|
 | Golden model | `docs/ISA.md` was written first, and `sw/pemu/model.py` implements it in Python, cycle by cycle |
 | Differential fuzzing | the RTL is compared with the model on **every clock**, under random programs, configurations, pin activity and host traffic: 18 internal registers per engine, every output and every bus read |
-| Protocols vs device models | every program against cycle-level models of the real parts: INA228, MCP3208, DS18B20, WS2812, an ARM SW-DP, CubeMars motors, a bit-level CAN bus with arbitration, and zlib for CRC-32 |
+| Protocols vs device models | 32 cocotb tests across 8 modules, each program against cycle-level models of the real parts: INA228, MCP3208, DS18B20, WS2812, an ARM SW-DP, CubeMars motors, a bit-level CAN bus with arbitration, a low-speed USB host, an ICS-43434 microphone, and zlib for CRC-32 |
 | Formal proofs | the FIFO behaves exactly like an ideal queue for every input sequence (k-induction); for every program, a pin only changes when an engine whose own windows include it writes it, so engines cannot disturb each other |
 | Equivalence | each Hardcaml module, and the whole chip, proven equal to the hand-written Verilog: every register and output bit on every clock (whole chip: 3,295 `$equiv` cells) |
 | Coverage | 99.0% of all bits toggle both ways over the test suite; the engine logic 2,034 of 2,035 bits |
-| Gate level | the same chip-level tests on the synthesised netlist |
+| Gate level | the chip-level tests on the synthesised netlist |
+| Taped-out file | the pin-level suite is also run against `src/hardcaml_chip.v`, the exact file that is taped out |
 
 To check that the proofs actually catch bugs, I planted deliberate bugs and confirmed that each one fails: five broken versions of the RTL for the property proofs, and three one-line bugs in the Hardcaml engine for the equivalence proof.
 
-The layers found real bugs. For example, the fuzzer found that Icarus only re-evaluates a continuous assignment calling a function when the function's *arguments* change, so `MOV X, TIME` read a stale value in simulation but not in synthesis. The CAN tests found that a stuff bit is due straight after the last CRC bit when the CRC ends in five equal bits, which the receiver had read as the CRC delimiter. Coverage found three test gaps (the dividers' upper bits, CRC at 32 bits, host addresses above 0x3F).
+**What these layers cannot catch.** The golden model, the RTL and the device models were all written by me from one reading of each spec, so a mistake I made in both the model and the RTL would pass the differential test. The formal proofs cover structural properties (FIFO behaviour, pin isolation), not full ISA semantics, and the Hardcaml equivalence proves the two descriptions match, not that either is correct. The real independent checks are therefore the runs against third-party devices and instruments on hardware (§7): a real SD card, a real INA228, a real motor, a Windows laptop and phone enumerating the USB device, and PCAN-View reading the CAN bus.
 
-## 7. Demos on hardware **[after the bench]**
+The layers found real bugs. The fuzzer found that Icarus only re-evaluates a continuous assignment calling a function when the function's *arguments* change, so `MOV X, TIME` read a stale value in simulation but not in synthesis. The CAN tests found that a stuff bit is due straight after the last CRC bit when the CRC ends in five equal bits, which the receiver had read as the CRC delimiter. Coverage found three test gaps (the dividers' upper bits, CRC at 32 bits, host addresses above 0x3F).
 
-Seven demos are planned in [DEMOS.md](DEMOS.md). Until the chip comes back from the fab, the LED board's FPGA plays the chip at 27 MHz from the same RTL.
+## 7. Demos on hardware
 
-**Remote-controlled room lights.** The LED board's IR receiver and RGB strip are wired to the FPGA playing the chip. Engine 0 decodes the light strip's own NEC remote and engine 1 runs the strip's PWM, so every button picks a colour. These are two protocols the chip was not designed for, against a device from another maker.
+The chip is at the fab until the March 2027 shuttle, so every demo runs on a Gowin GW2AR FPGA playing the exact taped-out RTL at 27 MHz, with an ESP32-C3 bridging the chip's SPI host port to a laptop. Each demo below has its raw logs in [`bench/`](../bench/); video links are in [DEMOS.md](DEMOS.md). **[trailer + per-demo clip links]**
 
-**Remote-controlled rover** (`test_bench.remote_rover_bench`). The same remote, decoded on one engine, becomes CubeMars CAN commands from a second engine, while the third samples motor current on the MCP3208: CAN 45 + IR 14 + SPI 4 = 63 of 64 words.
+**Room lights + power, three engines at once** (`bench/lights_2026-12-09/`, `sw/lights_power.py`). The FPGA runs three engines together: a NEC IR receiver (engine 0) decoding a projector's remote, a WS2812 strip fill (engine 1) lighting 115 LEDs, and an I2C master (engine 2) reading an INA228 power monitor (2 mOhm shunt) in the strip's 5 V line. Every remote button picks a colour, and the chip reports the strip's current draw. Three protocols the chip was not designed for, two of them against other makers' devices, on one clock.
 
-**Emulating the motor (hardware in the loop)** (`sw/motor_emu.py`). This is the reverse of the bench: the chip *is* an AK80-8 motor on the rover's CAN bus. It ACKs the controller's MIT-mode commands and answers with position, velocity and torque from a wheel model on the laptop, so the rover firmware can be tested with no motor. Faults can be switched on while it runs: replies with a corrupted CRC (sent by the chip at the bit level), late or dropped replies, a frozen encoder, over-temperature, or the motor dropping off the bus entirely. These are failures that are hard to cause with a real motor, and the controller has to survive them. **[what the controller did under each fault]**
+**Rover steering bus** (`bench/rover_2026-12-09/`). The LED board drives a real CubeMars AK45-36 steering motor in servo mode over CAN at 250 kbit/s (extended frames, driver ID 116, SN65HVD230 transceiver), with a UTC-T01 USB-CAN dongle running PCAN-View as an **independent third-party instrument** on the bus. Three things ran here:
+- **Discovery:** with no configuration, `edge_capture.pio` plus the classifier found the bus speed (250 kbit/s) on its own and identified the talker as a CubeMars motor in servo mode, driver ID 116 — listen-only.
+- **Emulation with faults** (`sw/motor_emu.py`): the chip *becomes* the motor, ACKing the controller's commands and answering with position/velocity/torque from a wheel model on the laptop, so the rover firmware can be tested with no motor. Faults can be switched on live: a corrupted CRC (sent by the chip at the bit level), late or dropped replies, a frozen encoder, over-temperature, or the motor dropping off the bus. **[what the controller did under each fault]**
+- **The bus-off attack** (§4) is planned on this bench in the January lab window, with PCAN-View as the victim showing its error counters climb to bus-off. **[after the bench]**
 
-### The rover drive-train bench
+**SPI to a real SD card** (`bench/sdcard_2026-12-10/`). One engine runs `spi_byte.pio` (SPI mode 0, per-byte chip-select) and the host walks the SD card's SPI start-up — CMD0, CMD8, ACMD41, CMD58 — then reads the card's CID and CSD identity registers. Read-only: no block is read or written.
 
-Setup: rover lifted so one wheel spins freely; AK80-8 motor on CAN at 1 Mbit/s (SN65HVD230 transceiver); INA228 on the PDB v1 feed (I2C); MCP3208 sampling the current sense (SPI); `sw/bench.py` runs a velocity ramp and logs everything.
+**The chip as a USB keyboard** (`bench/usb_2026-12-10/`). Low-speed USB (1.5 Mbit/s) was a stated stretch goal, and the chip has no USB hardware. `usb_dev_rx.pio` and `usb_dev_tx.pio` make the three engines a USB HID keyboard that enumerated on a Windows laptop and on a Samsung phone and typed a string; the laptop side precomputes each packet's NRZI/stuffing/CRC and loads it in time (measured turnaround 2.0-3.0 bit times).
 
-**[Plots of commanded vs measured velocity, motor current vs PDB current, bus voltage sag during acceleration, all against the chip's timestamps; frame statistics; what the bench showed about PDB v1.]**
+### Several buses at once
+
+The research question asked whether one chip could run several of the rover's buses at the same time. In simulation the three bench programs — CAN (45) + IR (14) + SPI (4) = 63 of 64 words — run together, verified in `test/test_bench.py` (`remote_rover_bench`): one remote button, decoded on one engine, becomes a CAN command from a second while a third samples SPI. On hardware, the room-lights demo above ran three engines at once (IR + WS2812 + I2C). The full physical three-bus rover bench — adding an MCP3208 current sampler on SPI alongside the live CAN and I2C — was not wired; that is left for when the silicon returns.
 
 ## 8. Evaluation
 
-The question was whether one small chip can be programmed for protocols it was not designed for, including my rover bench's three buses at once, and be verified well enough to tape out. I think it was answered: 22 programs run on unchanged hardware (apart from one instruction added for auto-baud), the three bench programs run together in the 64-word memory, and the design passes every Tiny Tapeout check with 7.5 ns of slack at the slow corner. The part not answered yet is the silicon itself, which comes back after the March 2027 shuttle.
+The question was whether one small chip can be programmed for protocols it was not designed for, run several of my rover bench's buses at once, and be verified well enough to tape out. I think it was answered: 28 programs run on unchanged hardware (apart from the one instruction added for auto-baud), six of them written weeks after the RTL froze; three programs run together in the 64-word memory and three engines ran at once on hardware; and the design passes every Tiny Tapeout check with 7.5 ns of slack at the slow corner. The part not answered yet is the silicon itself, which comes back after the March 2027 shuttle.
 
 | Strength | Effect |
 |---|---|
-| Protocol-agnostic engines | new protocols were added as software after the hardware was frozen, which is the flexibility the challenge asks for |
-| Golden model compared on every clock | any difference between the RTL and the specification shows up at the exact clock it happens, not as a vague test failure later |
-| Device models of the real rover parts | the programs were tested against the parts they will actually drive, through the real SPI host port |
+| Protocol-agnostic engines | six protocols were added as software weeks after the hardware froze (git-provable), which is the flexibility the challenge asks for |
+| Framing in the engine, not the CPU | a 45-word program is a whole CAN data-frame node with no CPU in the bit loop, unlike PIO-based CAN |
+| Golden model compared on every clock | any difference between the RTL and the specification shows up at the exact clock it happens |
+| Third-party device and instrument interop | real SD card, INA228, CubeMars motor, PCAN-View, and a Windows/Android USB host — the independent checks the self-written layers cannot be |
 | Formal proofs with planted bugs | the proofs cover every input sequence, and the planted bugs show they are not passing trivially |
 | Two descriptions proven equal | the taped-out Hardcaml version and the hand-written Verilog reference check each other |
 | Signed off at the slow corner | the 40 MHz rating holds at 125 C and low voltage, not only at room temperature |
@@ -229,34 +253,42 @@ The question was whether one small chip can be programmed for protocols it was n
 | Limitation | Improvement | Nature |
 |---|---|---|
 | 64 words of program memory; the bench uses 63 | an SRAM macro instead of flip-flops would give more words for the same area | design constraint |
-| 4-word FIFOs, so the host must keep up with fast buses | deeper FIFOs, or DMA on the host side (the LED board's bridge already buffers in its FPGA) | design constraint |
-| The busiest routing layer is about 91-96% full, so small changes can move timing by several ns | leave more area margin, or reduce the program-memory read wiring (three 64-to-1 read ports) | physical |
-| GDS runs take 2-6 hours against a 6-hour CI limit | the faster 25 ns layout routes in about an hour; the pre-layout estimator ranks ideas first | tooling |
-| Classical CAN only; DLC above 8 not handled | the CAN FD rate switch already works (`brs_tx.pio`); a full FD node needs the longer CRCs and frames in a new program | scope |
-| SPI needs CLKDIV >= 1 (SCK up to clock / 8) because of the input synchronisers | a faster input path for one pin | design constraint |
+| 4-word FIFOs, so the host must keep up with fast buses | deeper FIFOs, or DMA on the host side | design constraint |
+| USB NRZI/stuffing/CRC are done on the host, not the chip | the stuffer runs before NRZI; a post-NRZI mode would move it on-chip | design constraint |
+| CAN is data frames only: no error frames or fault confinement | add an error-flag path on a CRC/form error (there is room, 45/64 words) | scope |
+| The busiest routing layer is 91-96% full | leave more area margin, or reduce the three 64-to-1 program-memory read ports | physical |
+| Host SPI runs at clock/8 (~5 Mbit/s at 40 MHz), so 10BASE-T is out of reach | a faster host path; Ethernet needs a 576-bit minimum frame against 160 bits of FIFO+OSR | design constraint |
 | Not yet tested in silicon | the FPGA prototype runs the same RTL; silicon testing after the shuttle | not yet measured |
 
-With more time, I would like to write programs for LIN, PS/2 and HDLC, run CAN FD using `CTL BAUD`, and measure how fast the chip really runs on silicon compared with the slow-corner prediction.
+With more time, I would like to write a device-side (target) I2C program, JTAG and PS/2, run a full CAN FD node using `CTL BAUD`, and measure how fast the chip really runs on silicon compared with the slow-corner prediction.
 
 ## 9. Reproduce
 
 ```
-cd test && make                    # 35 cocotb tests on the hand-written Verilog
+cd test && make                    # 32 cocotb tests on the hand-written Verilog
 cd test && make HARDCAML=chip      # the same tests on the Hardcaml-generated chip
-python -m pytest sw/test_tools.py  # assembler, CAN and motor helpers, virtual board
-sh formal/run.sh                   # property proofs
+cd test && make HARDCAML=taped     # the pin-level suite on the taped-out src/hardcaml_chip.v
+python -m pytest sw/test_tools.py  # 10 tests: assembler, CAN and motor helpers, virtual board
+sh formal/run.sh                   # property proofs (FIFO, pin isolation)
 sh formal/equiv_hc.sh project $(python3 formal/hc_names.py hardcaml/build/project.v)   # Hardcaml == Verilog
 python sw/pe.py --sim can          # a demo on the golden model, no hardware
 ```
+
+## 10. Use of AI
+
+**[To be written.]** This section will describe, honestly and specifically, how AI assistance was used across the project — what I decided and designed, what I did by hand (all of the lab bring-up, wiring and bench debugging), what was AI-assisted, and how I checked it — reconciled with the git history.
 
 ## References
 
 1. Jane Street. *Protocol emulator ASIC competition.* blog.janestreet.com/protocol-emulator-asic-competition
 2. Jane Street. *Hardcaml.* github.com/janestreet/hardcaml
 3. Raspberry Pi Ltd. *RP2040 Datasheet*, chapter 3 (PIO).
-4. Robert Bosch GmbH. *CAN Specification, Version 2.0*, 1991.
-5. NXP Semiconductors. *UM10204: I2C-bus specification and user manual.*
-6. Arm Ltd. *ARM Debug Interface Architecture Specification ADIv5* (Serial Wire Debug).
-7. Tiny Tapeout. tinytapeout.com, and the IHP SG13 open PDK.
-8. LibreLane / OpenROAD and Yosys: the open-source synthesis and place-and-route flow.
-9. cocotb: Python verification framework.
+4. K. O'Connor. *can2040: software CAN bus for RP2040.* github.com/KevinOConnor/can2040
+5. sekigon-gonnoc. *Pico-PIO-USB.* github.com/sekigon-gonnoc/Pico-PIO-USB
+6. K.-T. Cho and K. G. Shin. *Error Handling of In-vehicle Networks Makes Them Vulnerable.* ACM CCS 2016 (the bus-off attack).
+7. Robert Bosch GmbH. *CAN Specification, Version 2.0*, 1991.
+8. NXP Semiconductors. *UM10204: I2C-bus specification and user manual.*
+9. Arm Ltd. *ARM Debug Interface Architecture Specification ADIv5* (Serial Wire Debug).
+10. Tiny Tapeout. tinytapeout.com, and the IHP SG13 open PDK.
+11. LibreLane / OpenROAD and Yosys: the open-source synthesis and place-and-route flow.
+12. cocotb: Python verification framework.

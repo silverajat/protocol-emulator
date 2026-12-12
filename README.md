@@ -7,7 +7,7 @@ A Tiny Tapeout chip (IHP 130 nm, 8x4 tiles) with three programmable timing engin
 | At a glance | |
 |---|---|
 | Engines | 3, sharing a 64 x 16-bit program memory; each with TX/RX FIFOs, bit timer, stuffer, CRC unit, serial shifter |
-| Protocols written for it | 27 programs, most written after the hardware was finished (table below) |
+| Protocols written for it | 28 programs; 6 written weeks after the RTL froze, with no hardware change (ledger in the write-up) |
 | On real hardware (FPGA playing the chip) | CAN to a CubeMars motor and to PCAN-View, IR, WS2812, I2C, SPI to an SD card, USB keyboard on Windows and a Samsung phone: [docs/DEMOS.md](docs/DEMOS.md), logs in [bench/](bench/) |
 | Clock | rated 40 MHz, signed off in the worst corner (1.08 V, 125 C); the layout has slack to 57 MHz there, 90 MHz typical |
 | Built with | [Hardcaml](hardcaml/) (Jane Street's OCaml hardware library): the taped-out Verilog is generated from it and formally proven equal to a hand-written Verilog reference |
@@ -18,7 +18,7 @@ A Tiny Tapeout chip (IHP 130 nm, 8x4 tiles) with three programmable timing engin
 |---|---|
 | Architecture, ISA, registers | [docs/ISA.md](docs/ISA.md) |
 | Datasheet page | [docs/info.md](docs/info.md) |
-| Protocol programs | [sw/programs/](sw/programs/) (27, listed below) |
+| Protocol programs | [sw/programs/](sw/programs/) (28, listed below) |
 | Assembler | `python sw/pemu/asm.py sw/programs/can.pio` |
 | Golden model | [sw/pemu/model.py](sw/pemu/model.py) |
 | Host tools | [sw/pemu/host.py](sw/pemu/host.py), [sw/pemu/can.py](sw/pemu/can.py), [sw/pe.py](sw/pe.py) |
