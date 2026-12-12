@@ -3,7 +3,7 @@ name: hardcaml
 # and the whole chip, equal to the hand-written Verilog in src/.
 on:
   push:
-    paths: ['hardcaml/**', 'src/**', 'formal/**', '.github/workflows/hardcaml.yaml']
+    paths: ['hardcaml/**', 'src/**', 'formal/**', 'sw/pemu/**', 'sw/programs/**', '.github/workflows/hardcaml.yaml']
   workflow_dispatch:
 
 jobs:
@@ -18,7 +18,7 @@ jobs:
           ocaml-compiler: '5.2'
 
       - name: Install Hardcaml
-        run: opam install -y hardcaml ppx_hardcaml ppx_jane dune
+        run: opam install -y hardcaml ppx_hardcaml ppx_jane ppx_expect stdio dune
 
       - name: Generate Verilog from Hardcaml
         working-directory: hardcaml
@@ -27,6 +27,15 @@ jobs:
           opam exec -- dune build
           opam exec -- dune exec ./bin/gen.exe
           wc -l build/*.v
+
+      - name: Test vectors up to date with the Python tools and golden model
+        run: |
+          python3 hardcaml/test/gen_vectors.py
+          git diff --exit-code hardcaml/test/vectors.ml
+
+      - name: Hardcaml tests (real programs on Chip.create in Cyclesim, through its pins)
+        working-directory: hardcaml
+        run: opam exec -- dune test
 
       - name: Generated chip matches the one in src/ (if present)
         run: |

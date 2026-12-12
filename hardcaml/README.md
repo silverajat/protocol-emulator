@@ -22,6 +22,14 @@ the whole generated chip:
     cd test && make HARDCAML=chip       # whole generated chip: 32 / 32, plus the clock-by-clock
                                         # comparison with the Python model (24 random programs agree)
 
+**Hardcaml-native tests** (`test/test_chip.ml`, `dune test`): real protocol programs run on
+`Chip.create` in Cyclesim, driven only through the chip's pins (the host SPI port, as the board's
+microcontroller drives it): `uart_tx.pio` sends a message out of `uo_out[2]`, and `can.pio` on two
+engines sharing one open-drain wire sends a frame, ACKs it and receives it, with the received bits
+equal to the golden model's. The programs, configs and expected results come from the Python
+tools (`test/gen_vectors.py` writes `test/vectors.ml`; CI checks it is up to date). The pin-level
+cocotb tests also run on the taped-out file (`cd test && make HARDCAML=taped ...`, in CI).
+
 **The chip is taped out from the generated Verilog**: `src/hardcaml_chip.v` is
 `build/project.v` with a header (the `hardcaml` CI job regenerates it and fails if they differ).
 Large multiplexers are built with `Engine.mux_tree` (2:1 trees): Hardcaml's `mux` on a long list
