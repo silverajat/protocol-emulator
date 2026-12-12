@@ -22,7 +22,7 @@ What I built: a chip with three small engines that share a program memory. The e
 | Clock | rated 40 MHz, signed off at the slow corner (1.08 V, 125 C); the layout has slack up to 57 MHz there and 90 MHz at the typical corner |
 | Area | 51% of the 8x4-tile core (routing-limited: the busiest metal layer is 91-96% full), 3,286 flip-flops |
 | Written in | Verilog, then again in Hardcaml; the taped-out Verilog is generated from Hardcaml and formally proven equal to the hand-written version |
-| Verified by | a golden model compared on every clock, 32 cocotb tests against device models, formal proofs with planted bugs, 99% toggle coverage, gate-level simulation |
+| Verified by | a golden model compared on every clock, 33 cocotb tests against device models, formal proofs with planted bugs, 99% toggle coverage, gate-level simulation |
 
 ## 2. Background
 
@@ -134,7 +134,7 @@ The chip can also *recognise* protocols. `edge_capture.pio` timestamps a pin's e
 
 ### Uniqueness: a CAN test instrument in one chip
 
-Because the CAN node lives entirely in the engine, the chip can do things a normal CAN controller cannot, because a controller only ever sends and receives whole, well-formed frames. Running `can.pio`, `can_fault.pio` and `can_busoff.pio` in turn, the chip becomes a small CAN test instrument: it can **discover** an unknown bus's bitrate and talkers (the detective), **emulate** a device including a motor with injectable faults (`sw/motor_emu.py`), **inject** malformed frames (a deliberately wrong CRC), and run a **targeted bus-off attack** — watch for one chosen identifier, and drive a dominant bit over that transmitter's recessive bits so its transmit-error counter climbs by 8 each time, forcing it error-passive and then bus-off, while every other identifier is left untouched (the technique from Cho & Shin, CCS 2016). This is a bit-level manipulation that depends on MONITOR mode and edge resync; it is verified against the chip's golden model in `sw/can_attack_check.py` (selective injection, plus the bus-off trajectory from CAN's error-counter rules), and is to be run on a real bus in §7. **It is a security-research capability, demonstrated only on my own bench bus.**
+Because the CAN node lives entirely in the engine, the chip can do things a normal CAN controller cannot, because a controller only ever sends and receives whole, well-formed frames. Running `can.pio`, `can_fault.pio` and `can_busoff.pio` in turn, the chip becomes a small CAN test instrument: it can **discover** an unknown bus's bitrate and talkers (the detective), **emulate** a device including a motor with injectable faults (`sw/motor_emu.py`), **inject** malformed frames (a deliberately wrong CRC), and run a **targeted bus-off attack** — watch for one chosen identifier, and drive a dominant bit over that transmitter's recessive bits so its transmit-error counter climbs by 8 each time, forcing it error-passive and then bus-off, while every other identifier is left untouched (the technique from Cho & Shin, CCS 2016). This is a bit-level manipulation that depends on MONITOR mode and edge resync; it is verified on the taped-out RTL in `test/test_canbusoff.py` (the chip decodes the armed identifier and drives dominant on it alone, leaving other identifiers untouched) and on the golden model in `sw/can_attack_check.py` (the same selective injection, plus the 32-hit climb to bus-off from CAN's error-counter rules); it is to be run on a real bus with PCAN-View in §7. **It is a security-research capability, demonstrated only on my own bench bus.**
 
 ## 5. Building it
 
@@ -204,7 +204,7 @@ Because I cannot fix silicon after tapeout, I checked the chip in layers, where 
 |---|---|
 | Golden model | `docs/ISA.md` was written first, and `sw/pemu/model.py` implements it in Python, cycle by cycle |
 | Differential fuzzing | the RTL is compared with the model on **every clock**, under random programs, configurations, pin activity and host traffic: 18 internal registers per engine, every output and every bus read |
-| Protocols vs device models | 32 cocotb tests across 8 modules, each program against cycle-level models of the real parts: INA228, MCP3208, DS18B20, WS2812, an ARM SW-DP, CubeMars motors, a bit-level CAN bus with arbitration, a low-speed USB host, an ICS-43434 microphone, and zlib for CRC-32 |
+| Protocols vs device models | 33 cocotb tests across 9 modules, each program against cycle-level models of the real parts: INA228, MCP3208, DS18B20, WS2812, an ARM SW-DP, CubeMars motors, a bit-level CAN bus with arbitration, a low-speed USB host, an ICS-43434 microphone, and zlib for CRC-32 |
 | Formal proofs | the FIFO behaves exactly like an ideal queue for every input sequence (k-induction); for every program, a pin only changes when an engine whose own windows include it writes it, so engines cannot disturb each other |
 | Equivalence | each Hardcaml module, and the whole chip, proven equal to the hand-written Verilog: every register and output bit on every clock (whole chip: 3,295 `$equiv` cells) |
 | Coverage | 99.0% of all bits toggle both ways over the test suite; the engine logic 2,034 of 2,035 bits |
@@ -265,7 +265,7 @@ With more time, I would like to write a device-side (target) I2C program, JTAG a
 ## 9. Reproduce
 
 ```
-cd test && make                    # 32 cocotb tests on the hand-written Verilog
+cd test && make                    # 33 cocotb tests on the hand-written Verilog
 cd test && make HARDCAML=chip      # the same tests on the Hardcaml-generated chip
 cd test && make HARDCAML=taped     # the pin-level suite on the taped-out src/hardcaml_chip.v
 python -m pytest sw/test_tools.py  # 10 tests: assembler, CAN and motor helpers, virtual board

@@ -28,3 +28,7 @@ build/
 hardcaml/_build/
 *_log.csv
 bench_*.csv
+
+# Zynq cosim build outputs
+fpga/zynq/sim/sim_build/
+fpga/zynq/sim/results.xml
