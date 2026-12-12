@@ -42,6 +42,8 @@ stuffing is done on the laptop here.
 | Hardware lockstep (`pe.py lockstep`) | in simulation the RTL and the model agree on every pin change (`test_more.lockstep_with_model`); board run pending |
 | 1-Wire, SWD, DMX512 receive side, Manchester at speed, CAN FD rate switch | tested against device models in cocotb; no device on hand |
 | Three buses on one clock (CAN + INA228 + MCP3208, `test/test_bench.py`) | the bench as first planned; tested against models, not built (the MCP3208 was never wired) |
+| CAN error-frame injection (`pe.py canfault`, `can_fault.pio`) | sends a frame with a deliberately wrong CRC so receivers reject it; bench run with the lab's PCAN dongle planned |
+| CAN targeted bus-off attack (`pe.py canbusoff`, `can_busoff.pio`) | drives dominant over one chosen identifier's recessive bits to force that transmitter error-passive then bus-off, leaving other IDs untouched; verified against the chip core in `sw/can_attack_check.py` (selective injection + the 32-hit bus-off trajectory); bench run with PCAN planned. Only ever on a bus you own. |
 
 ## Try it without hardware
 
