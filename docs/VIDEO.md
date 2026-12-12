@@ -1,5 +1,7 @@
 # Video script (2:50)
 
+> **Superseded.** This was the plan before filming. The trailer was cut from the real bench footage in [DEMOS.md](DEMOS.md); its narration script is kept with the video files.
+
 The voice-over is written to be read naturally; change any line that does not sound like you. **Ready** = the shot can be recorded now with no hardware (screen recording or the files in `docs/video/` and `docs/img/`). **Hardware** = needs the board, the parts or the rover.
 
 Record the screen at 1920x1080, terminal font large (at least 20 pt), dark-on-light. Keep each shot short: cut on the result, not the waiting (the speedrun's servo step takes two minutes in simulation and seconds on the board).

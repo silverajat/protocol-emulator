@@ -74,7 +74,7 @@ With CPHA 0 a final tick returns the clock to idle. With `STRETCH`, tick 3 waits
 `CTL FRAME out|in|both` starts a frame: it turns the stuffer and the CRC taps on for the chosen side (OUT data bits, IN data bits, or both), clears the CRC to 0 and resets the run counter. With `STUFF_N > 0`:
 
 - **Both-levels mode** (CAN): after `STUFF_N` identical bits, the next bit is a stuff bit of the opposite level.
-- **Ones mode** (`STUFF_ONES`, USB): after `STUFF_N` ones, the next bit is a stuff 0.
+- **Ones mode** (`STUFF_ONES`, USB's rule): after `STUFF_N` ones, the next bit is a stuff 0. It works on the bits as sent; USB stuffs before NRZI coding, so the USB device programs leave stuffing to the host.
 
 For `OUT PINS, 1`, a stuff bit is driven instead of data: OSR is not shifted, nothing is pulled, the CRC is not fed, and the instruction runs again on the next tick for the real bit. For `IN PINS, 1`, the stuff bit is sampled and discarded the same way. A serial OUT/IN of more than one bit also sends / consumes a stuff bit that falls right after its last bit (CAN stuffs up to the end of the CRC).
 

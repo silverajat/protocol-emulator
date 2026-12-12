@@ -31,6 +31,12 @@ jobs:
           # make will return success even if the tests fail, so check results.xml for failed tests
           python -m cocotb_tools.check_results results.xml
 
+      - name: The same pin-level tests on the file that is taped out (src/hardcaml_chip.v, from Hardcaml)
+        run: |
+          cd test
+          make HARDCAML=taped COCOTB_TEST_MODULES=test,test_buses,test_can,test_bench,test_more
+          python -m cocotb_tools.check_results results.xml
+
       - name: Toggle coverage
         shell: bash
         run: |

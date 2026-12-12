@@ -4,7 +4,7 @@ project:
   author:       "Rajat Gupta"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "Reprogrammable timing engines that run UART, SPI, I2C, CAN and other wire protocols as software"      # One line description of what your project does
-  language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
+  language:     "Hardcaml (OCaml), generating Verilog"
   clock_hz:     40000000       # Clock frequency in Hz (or 0 if not applicable)
 
   # How many tiles your design occupies? A single tile is about 202x155 uM.

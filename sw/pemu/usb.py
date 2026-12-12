@@ -2,8 +2,10 @@
 
 The chip does the time-critical part on the wire (usb_dev_rx.pio decides ACK / NAK / send within
 the turnaround time; usb_dev_tx.pio drives D+ and D-). The laptop answers the host's requests
-(descriptors, SET_ADDRESS, ...) by pre-loading the next packet, and the chip NAKs the host's IN
-tokens until it is there. Nothing in the chip was designed for USB.
+(descriptors, SET_ADDRESS, ...) by pre-loading the next packet (NRZI coding, bit stuffing and CRC16
+done here), and the chip NAKs the host's IN tokens until it is there. The chip has no USB hardware:
+its bit stuffer follows USB's rule but works on the bits as sent, and USB stuffs before NRZI coding.
+Limits: no check of the token's address or endpoint or of received CRCs; every DATA packet is ACKed.
 
 Line levels: J = idle (low speed: D- high, D+ low), K = the opposite, 0 = SE0 (both low).
 """

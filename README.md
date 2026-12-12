@@ -2,22 +2,23 @@
 
 # Protocol Emulator
 
-A Tiny Tapeout chip (IHP 130 nm, 8x4 tiles) with three programmable timing engines that run wire protocols as software: CAN, I2C, SPI, UART, and protocols it was not designed for. Built for Jane Street's Protocol Emulator challenge, and for the NUS Mars Rovers drive-train power bench: one chip that commands the CubeMars motors over CAN while it reads the power monitor (I2C) and a fast ADC (SPI), all stamped on one clock.
+A Tiny Tapeout chip (IHP 130 nm, 8x4 tiles) with three programmable timing engines that run wire protocols as software: CAN, I2C, SPI, UART, and protocols it was not designed for, such as a USB keyboard that a phone accepts. Built for Jane Street's Protocol Emulator challenge, and tried on real devices: the NUS Mars Rovers' CAN steering motor, a commercial CAN tool, an SD card, a WS2812 strip, a power sensor, Windows and Android over USB ([what ran where](docs/DEMOS.md)).
 
 | At a glance | |
 |---|---|
 | Engines | 3, sharing a 64 x 16-bit program memory; each with TX/RX FIFOs, bit timer, stuffer, CRC unit, serial shifter |
-| Protocols written for it | 22 programs, most written after the hardware was finished (table below) |
+| Protocols written for it | 27 programs, most written after the hardware was finished (table below) |
+| On real hardware (FPGA playing the chip) | CAN to a CubeMars motor and to PCAN-View, IR, WS2812, I2C, SPI to an SD card, USB keyboard on Windows and a Samsung phone: [docs/DEMOS.md](docs/DEMOS.md), logs in [bench/](bench/) |
 | Clock | rated 40 MHz, signed off in the worst corner (1.08 V, 125 C); the layout has slack to 57 MHz there, 90 MHz typical |
 | Built with | [Hardcaml](hardcaml/) (Jane Street's OCaml hardware library): the taped-out Verilog is generated from it and formally proven equal to a hand-written Verilog reference |
-| Verified by | clock-by-clock comparison with a Python golden model, protocol tests against device models, formal proofs, gate-level simulation ([docs/VERIFICATION.md](docs/VERIFICATION.md)) |
+| Verified by | clock-by-clock comparison with a Python golden model, protocol tests against device models, formal proofs, gate-level simulation, the pin-level tests run on the taped-out file itself ([docs/VERIFICATION.md](docs/VERIFICATION.md)) |
 | Write-up | [docs/WRITEUP.md](docs/WRITEUP.md) |
 
 | Where | |
 |---|---|
 | Architecture, ISA, registers | [docs/ISA.md](docs/ISA.md) |
 | Datasheet page | [docs/info.md](docs/info.md) |
-| Protocol programs | [sw/programs/](sw/programs/) (`can.pio`, `i2c_master.pio`, `spi_master.pio`, `uart_tx.pio`, `uart_rx.pio`) |
+| Protocol programs | [sw/programs/](sw/programs/) (27, listed below) |
 | Assembler | `python sw/pemu/asm.py sw/programs/can.pio` |
 | Golden model | [sw/pemu/model.py](sw/pemu/model.py) |
 | Host tools | [sw/pemu/host.py](sw/pemu/host.py), [sw/pemu/can.py](sw/pemu/can.py), [sw/pe.py](sw/pe.py) |
@@ -52,8 +53,12 @@ The engines know nothing about any protocol. They offer generic pieces (shift re
 | `servo.pio` | 8 | servo / ESC pulses (the tutorial's example) |
 | `uart_autobaud.pio` | 37 | UART receiver that finds the baud rate itself: the engine times a 'U' and retimes its own bit timer (`CTL BAUD`) |
 | `brs_tx.pio` | 19 | two bit rates in one frame, switched by the engine at the sample point (the CAN FD bit-rate switch) |
+| `spi_byte.pio` | 10 | SPI with chip select per byte from the host (an SD card's start-up and registers, `pe.py sdcard`) |
+| `ws2812_fill.pio` | 13 | fills a whole WS2812 strip from one colour word (the board's link is too slow to feed one word per LED) |
+| `usb_dev_rx.pio` + `usb_dev_tx.pio` | 41 + 22 | low-speed USB device (a HID keyboard, `pe.py usbkbd`): the chip makes every on-wire decision, the laptop pre-computes packets ([details](docs/DEMOS.md#usb-what-the-chip-does-and-what-the-laptop-does)) |
+| `i2s_mic.pio` | 13 | I2S controller reading a 24-bit microphone (the LED board's ICS-43434, `pe.py mic`) |
 
-The bench's three programs together fill the 64-word program memory exactly, and run at the same time.
+Programs share the 64-word memory: the three-bus bench (CAN + I2C + SPI) fills it exactly, and the USB device uses 63 words.
 
 **Try it in a browser:** `docs/playground.html` runs the golden model (via Pyodide) with seven example protocols and a live waveform; edit a program and run it, nothing to install (`python tools/build_playground.py` rebuilds it from the current sources).
 
@@ -62,8 +67,8 @@ The bench's three programs together fill the 64-word program memory exactly, and
 ## Run the tests
 
 ```
-cd test && make                    # 35 cocotb tests: RTL vs golden model, protocols vs device models
-cd test && make HARDCAML=chip      # the same tests on the chip generated from Hardcaml
+cd test && make                    # 38 cocotb tests: RTL vs golden model, protocols vs device models
+cd test && make HARDCAML=taped     # the pin-level tests on the taped-out file (src/hardcaml_chip.v)
 python -m pytest sw/test_tools.py  # assembler, CAN helpers, pe.py demos on a virtual board
 python sw/pe.py --sim can          # any pe.py demo, on the golden model (no hardware)
 ```

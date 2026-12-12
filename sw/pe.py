@@ -347,7 +347,8 @@ def _sr_servo_detect(h):
     h.write(R.CTRL, 0x33)
     h.send(0, [word(1500, 20000)])
     times = _wait_words(h, 1, 26, tries=2000)
-    kind, d, sentence = classify(from_times(times[2:]), CLK_HZ)   # skip the pin's first set-up edges
+    # skip the first edges: the pin starts high from reset and the first period runs on an empty FIFO
+    kind, d, sentence = classify(from_times(times[6:]), CLK_HZ)
     return kind == 'PWM', f'servo pulses, identified by the edge recorder: {sentence}'
 
 
