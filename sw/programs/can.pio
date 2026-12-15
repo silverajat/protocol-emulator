@@ -1,4 +1,4 @@
-; A complete CAN 2.0 node in one engine: it receives (and ACKs) every frame on the bus,
+; A CAN 2.0A/B data-frame node in one engine (data frames only, no error frames): it receives (and ACKs) every frame on the bus,
 ; standard and extended, and sends queued frames with arbitration and an ACK check.
 ;
 ; Config: SERIAL, MONITOR, OUT and SET windows = the TX pin, IN_BASE = JMP_PIN = RESYNC_PIN =

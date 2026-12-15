@@ -23,7 +23,7 @@ What I built: a chip with three small engines that share a program memory. The e
 | Clock | rated 40 MHz, signed off at the slow corner (1.08 V, 125 C); the layout has slack up to 57 MHz there and 90 MHz at the typical corner |
 | Area | 51% of the 8x4-tile core (routing-limited: the busiest metal layer is 91-96% full), 3,286 flip-flops |
 | Written in | Verilog, then again in Hardcaml; the taped-out Verilog is generated from Hardcaml and formally proven equal to the hand-written version |
-| Verified by | a golden model compared on every clock, 33 cocotb tests against device models, formal proofs with planted bugs, 99% toggle coverage, gate-level simulation |
+| Verified by | a golden model compared on every clock, 40 cocotb tests across 10 modules, formal proofs with planted bugs, 99% toggle coverage, gate-level simulation |
 
 ## 2. Background
 
@@ -206,8 +206,8 @@ Because I cannot fix silicon after tapeout, I checked the chip in layers, where 
 | Layer | What it checks |
 |---|---|
 | Golden model | `docs/ISA.md` was written first, and `sw/pemu/model.py` implements it in Python, cycle by cycle |
-| Differential fuzzing | the RTL is compared with the model on **every clock**, under random programs, configurations, pin activity and host traffic: 18 internal registers per engine, every output and every bus read |
-| Protocols vs device models | 33 cocotb tests across 9 modules, each program against cycle-level models of the real parts: INA228, MCP3208, DS18B20, WS2812, an ARM SW-DP, CubeMars motors, a bit-level CAN bus with arbitration, a low-speed USB host, an ICS-43434 microphone, and zlib for CRC-32 |
+| Differential fuzzing | the RTL is compared with the model on **every clock**, under random programs, configurations, pin activity and host traffic: 18 internal registers per engine, every output and every bus read (2 tests) |
+| Protocols vs device models | 38 cocotb tests across 9 modules, each program against cycle-level models of the real parts: INA228, MCP3208, DS18B20, WS2812, an ARM SW-DP, CubeMars motors, a bit-level CAN bus with arbitration, a low-speed USB host, an ICS-43434 microphone, a PS/2 keyboard, and zlib for CRC-32 |
 | Formal proofs | the FIFO behaves exactly like an ideal queue for every input sequence (k-induction); for every program, a pin only changes when an engine whose own windows include it writes it, so engines cannot disturb each other |
 | Equivalence | each Hardcaml module, and the whole chip, proven equal to the hand-written Verilog: every register and output bit on every clock (whole chip: 3,295 `$equiv` cells) |
 | Coverage | 99.0% of all bits toggle both ways over the test suite; the engine logic 2,034 of 2,035 bits |
@@ -268,7 +268,7 @@ With more time, I would like to write a device-side (target) I2C program, JTAG a
 ## 9. Reproduce
 
 ```
-cd test && make                    # 33 cocotb tests on the hand-written Verilog
+cd test && make                    # 40 cocotb tests on the hand-written Verilog
 cd test && make HARDCAML=chip      # the same tests on the Hardcaml-generated chip
 cd test && make HARDCAML=taped     # the pin-level suite on the taped-out src/hardcaml_chip.v
 python -m pytest sw/test_tools.py  # 10 tests: assembler, CAN and motor helpers, virtual board
