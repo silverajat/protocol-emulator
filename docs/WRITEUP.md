@@ -3,7 +3,6 @@
 *Rajat Gupta, Year 2 Electrical Engineering, National University of Singapore. Tiny Tapeout, IHP 130 nm (SG13CMOS5L), 8x4 tiles.*
 
 > Sections marked **[after the bench]** are still being filled in from the hardware footage.
-> A use-of-AI section (§10) is still to be written.
 
 ## 1. Introduction
 
@@ -280,7 +279,15 @@ python sw/pe.py --sim can          # a demo on the golden model, no hardware
 
 ## 10. Use of AI
 
-**[To be written.]** This section will describe, honestly and specifically, how AI assistance was used across the project — what I decided and designed, what I did by hand (all of the lab bring-up, wiring and bench debugging), what was AI-assisted, and how I checked it — reconciled with the git history.
+I used AI heavily on this project, and the git history makes that plain — most commits were authored with Claude (Anthropic's Claude Code). Rather than blur that, here is exactly who did what.
+
+**What I decided, which the AI did not.** The project started from my own problem on the NUS Mars Rovers team, where I design the power boards and work on the motor CAN bus. The architectural calls were mine: the PIO-like engine model, cutting from four engines to three to fit the 8x4 tiles, making configuration and program memory write-only to save area, adding the serial unit back because it made every program shorter, and rating the chip at 40 MHz signed off at the slow corner instead of a prettier typical-corner figure. I chose the protocols and the demos.
+
+**The hardware was mine.** Every bit of lab work — wiring the Gowin board and the ESP32 bridge, the rover's CAN bus to a real CubeMars motor, the INA228 power monitor, the SD card, cutting and soldering a USB-C cable for the keyboard demo — and every piece of bench debugging: finding the missing D+ jumper with a logic probe, the INA228 bus timeout, the Windows re-enumeration storm that needed a replug, the taped SD-adapter contacts. That is where most of the real time went, and none of it is something an AI could have done for me.
+
+**What the AI did.** Claude drafted most of the RTL, the Hardcaml port, the protocol programs, the golden model, the cocotb tests, the formal flow, and large parts of this write-up, from my direction and decisions. I treated its output as a strong first draft to be checked, not a finished answer.
+
+**How I checked it.** I did not take generated code on trust — the verification stack in §6 is there partly for this. The golden model and the RTL are compared on every clock; the formal proofs are run against planted bugs; and, most of all, the demos run against real third-party devices and instruments (a real SD card, a real INA228, a real motor, a Windows laptop and a phone enumerating the USB device, PCAN-View reading the CAN bus) — independent checks that self-consistent AI code cannot fake.
 
 ## References
 
