@@ -13,14 +13,14 @@ Jane Street's challenge asks for an open-source protocol emulator ASIC: a small 
 
 **Can one small chip be programmed to speak protocols it was not designed for, including running several of my rover bench's buses at once, while being verified well enough to tape out?**
 
-What I built: a chip with three small engines that share a program memory. The engines know nothing about any protocol. They provide generic pieces (shift registers, FIFOs, a bit timer that locks onto bus edges, a bit stuffer, a CRC unit, a clocked serial shifter), and the protocol is a short program of 4 to 49 sixteen-bit words. One engine is a full CAN 2.0A/B data-frame node, another an I2C master, another an SPI master, and the three bench programs fit in the 64-word program memory together. In total there are 28 programs, and six of them were written in December, weeks after the hardware was frozen, with no change to the RTL (§4).
+What I built: a chip with three small engines that share a program memory. The engines know nothing about any protocol. They provide generic pieces (shift registers, FIFOs, a bit timer that locks onto bus edges, a bit stuffer, a CRC unit, a clocked serial shifter), and the protocol is a short program of 4 to 49 sixteen-bit words. One engine is a full CAN 2.0A/B data-frame node, another an I2C master, another an SPI master, and the three bench programs fit in the 64-word program memory together. In total there are 29 programs, and seven of them were written in December, weeks after the hardware was frozen, with no change to the RTL (§4).
 
 **In one line: PIO is built for pins; this chip is built for buses.** A hardware bit-stuffer, a CRC unit and a bus-monitor mode put a whole CAN node in a 45-word program with no CPU in the bit loop — which is also what lets the same chip become a CAN *test instrument* (§4), not just another PIO clone.
 
 | At a glance | |
 |---|---|
 | Engines | 3, sharing a 64 x 16-bit program memory and a 32-bit cycle counter |
-| Programs | 28, from WS2812 LEDs to CAN with arbitration and ARM Serial Wire Debug |
+| Programs | 29, from WS2812 LEDs to CAN with arbitration and ARM Serial Wire Debug |
 | Clock | rated 40 MHz, signed off at the slow corner (1.08 V, 125 C); the layout has slack up to 57 MHz there and 90 MHz at the typical corner |
 | Area | 51% of the 8x4-tile core (routing-limited: the busiest metal layer is 91-96% full), 3,286 flip-flops |
 | Written in | Verilog, then again in Hardcaml; the taped-out Verilog is generated from Hardcaml and formally proven equal to the hand-written version |
@@ -111,6 +111,7 @@ The engines are deliberately protocol-agnostic. Every extra piece of hardware wa
 | `rgb_pwm.pio` | 18 | three PWM channels (an RGB strip) from one engine |
 | `crc32.pio` | 8 | CRC-32 (Ethernet, zip, PNG), bit-exact with zlib |
 | `swd.pio` | 28 | ARM Serial Wire Debug host: reads a Cortex-M's debug port |
+| `ps2.pio` | 12 | PS/2 host: reads keyboard/mouse scan codes, sampling on the device's own clock |
 | `usb_dev_rx.pio` / `usb_dev_tx.pio` | 41 / 22 | low-speed USB HID device (63 of 64 words across the 3 engines) |
 | `i2s_mic.pio` | 13 | I2S controller reading an ICS-43434 microphone |
 | `servo.pio` | 8 | servo / ESC pulses |
@@ -118,7 +119,7 @@ The engines are deliberately protocol-agnostic. Every extra piece of hardware wa
 
 ### Flexibility: protocols added after the hardware was frozen
 
-The judging puts flexibility first, so the honest test is the git history. The design RTL was frozen at commit `24a7166` on 22 November; nothing in `src/` or the Hardcaml hardware description has changed since (only tests and software have). **Six programs were written after that freeze, with no change to the hardware**, which is the strongest evidence I have that the engines are genuinely protocol-agnostic:
+The judging puts flexibility first, so the honest test is the git history. The design RTL was frozen at commit `24a7166` on 22 November; nothing in `src/` or the Hardcaml hardware description has changed since (only tests and software have). **Seven programs were written after that freeze, with no change to the hardware**, which is the strongest evidence I have that the engines are genuinely protocol-agnostic:
 
 | Program | Added | Commit | Needed from the hardware |
 |---|---|---|---|
@@ -127,8 +128,9 @@ The judging puts flexibility first, so the honest test is the git history. The d
 | `usb_dev_rx.pio` / `usb_dev_tx.pio` | 10 Dec | `31b8e29` | the serial unit and pacing; NRZI/CRC on the host |
 | `i2s_mic.pio` | 10 Dec | `7e2514d` | the generated serial clock |
 | `can_busoff.pio` | 12 Dec | `8f7abaf` | MONITOR mode and edge resync |
+| `ps2.pio` | 15 Dec | `58d0237` | WAIT on the device's own clock, the serial IN unit |
 
-(I do not claim "most programs came after the freeze": the git log shows the first ~20 programs were written 19-21 November, alongside the RTL. The six above are the ones provably written against frozen hardware.) Each needed something different: WS2812 is pulse-width coding; 1-Wire shares one open-drain wire in time slots; Manchester carries the clock inside the data; IR is a 38 kHz carrier gated by marks and spaces; SWD turns one data wire around twice per transaction; DMX512 is UART plus a timed break; the I2S program makes the chip the clock master for a microphone. All pass against models in `test/`.
+(I do not claim "most programs came after the freeze": the git log shows the first ~20 programs were written 19-21 November, alongside the RTL. The seven above are the ones provably written against frozen hardware.) Each needed something different: WS2812 is pulse-width coding; 1-Wire shares one open-drain wire in time slots; Manchester carries the clock inside the data; IR is a 38 kHz carrier gated by marks and spaces; SWD turns one data wire around twice per transaction; DMX512 is UART plus a timed break; the I2S program makes the chip the clock master for a microphone. All pass against models in `test/`.
 
 Only one protocol idea ever needed new hardware: a receiver that does not know the baud rate in advance. I added one instruction, `CTL BAUD`, which lets an engine write its own bit timer (period and sample point from X). With it, `uart_autobaud.pio` times the sender's 'U' character with a 2-clock counting loop, divides by shifting, writes the bit timer and then receives normally, at 10, 37 and 113 clocks per bit with nothing configured except the pins. The same instruction lets a program change rate mid-frame, which is what CAN FD does (`brs_tx.pio`). It cost 0.13% of the area; its timing cost is in §5.
 
@@ -240,7 +242,7 @@ The research question asked whether one chip could run several of the rover's bu
 
 ## 8. Evaluation
 
-The question was whether one small chip can be programmed for protocols it was not designed for, run several of my rover bench's buses at once, and be verified well enough to tape out. I think it was answered: 28 programs run on unchanged hardware (apart from the one instruction added for auto-baud), six of them written weeks after the RTL froze; three programs run together in the 64-word memory and three engines ran at once on hardware; and the design passes every Tiny Tapeout check with 7.5 ns of slack at the slow corner. The part not answered yet is the silicon itself, which comes back after the March 2027 shuttle.
+The question was whether one small chip can be programmed for protocols it was not designed for, run several of my rover bench's buses at once, and be verified well enough to tape out. I think it was answered: 29 programs run on unchanged hardware (apart from the one instruction added for auto-baud), seven of them written weeks after the RTL froze; three programs run together in the 64-word memory and three engines ran at once on hardware; and the design passes every Tiny Tapeout check with 7.5 ns of slack at the slow corner. The part not answered yet is the silicon itself, which comes back after the March 2027 shuttle.
 
 | Strength | Effect |
 |---|---|

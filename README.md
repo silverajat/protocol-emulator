@@ -7,7 +7,7 @@ A Tiny Tapeout chip (IHP 130 nm, 8x4 tiles) with three programmable timing engin
 | At a glance | |
 |---|---|
 | Engines | 3, sharing a 64 x 16-bit program memory; each with TX/RX FIFOs, bit timer, stuffer, CRC unit, serial shifter |
-| Protocols written for it | 28 programs; 6 written weeks after the RTL froze, with no hardware change (ledger in the write-up) |
+| Protocols written for it | 29 programs; 7 written weeks after the RTL froze, with no hardware change (ledger in the write-up) |
 | On real hardware (FPGA playing the chip) | CAN to a CubeMars motor and to PCAN-View, IR, WS2812, I2C, SPI to an SD card, USB keyboard on Windows and a Samsung phone: [docs/DEMOS.md](docs/DEMOS.md), logs in [bench/](bench/) |
 | Clock | rated 40 MHz, signed off in the worst corner (1.08 V, 125 C); the layout has slack to 57 MHz there, 90 MHz typical |
 | Built with | [Hardcaml](hardcaml/) (Jane Street's OCaml hardware library): the taped-out Verilog is generated from it and formally proven equal to a hand-written Verilog reference |
@@ -18,7 +18,7 @@ A Tiny Tapeout chip (IHP 130 nm, 8x4 tiles) with three programmable timing engin
 |---|---|
 | Architecture, ISA, registers | [docs/ISA.md](docs/ISA.md) |
 | Datasheet page | [docs/info.md](docs/info.md) |
-| Protocol programs | [sw/programs/](sw/programs/) (28, listed below) |
+| Protocol programs | [sw/programs/](sw/programs/) (29, listed below) |
 | Assembler | `python sw/pemu/asm.py sw/programs/can.pio` |
 | Golden model | [sw/pemu/model.py](sw/pemu/model.py) |
 | Host tools | [sw/pemu/host.py](sw/pemu/host.py), [sw/pemu/can.py](sw/pemu/can.py), [sw/pe.py](sw/pe.py) |
@@ -34,7 +34,7 @@ The engines know nothing about any protocol. They offer generic pieces (shift re
 
 | Program | Words | What it does |
 |---|---|---|
-| `can.pio` | 45 | A complete CAN 2.0A/B node: receives and ACKs every frame (11- and 29-bit IDs), sends queued frames with arbitration and an ACK check, timestamps every start of frame |
+| `can.pio` | 45 | A CAN 2.0A/B data-frame node: receives and ACKs every good frame (11- and 29-bit IDs), sends queued frames with arbitration and an ACK check, timestamps every start of frame (data frames only, no error frames) |
 | `i2c_master.pio` | 13 | I2C master: START / repeated START / STOP, ACK/NACK, clock stretching |
 | `spi_master.pio` | 6 | SPI master, any mode, full duplex |
 | `uart_tx.pio`, `uart_rx.pio` | 6, 10 | UART 8N1, receiver locked to every edge, framing errors flagged |
@@ -49,6 +49,7 @@ The engines know nothing about any protocol. They offer generic pieces (shift re
 | `swd.pio` | 28 | ARM Serial Wire Debug host (reads a Cortex-M's debug port) |
 | `ir_tx.pio` | 7 | IR remote, 38 kHz carrier, any mark/space protocol (NEC encoder in `sw/pemu/ir.py`) |
 | `can_fault.pio` | 49 | CAN node with fault injection (bad CRC on demand): `sw/motor_emu.py` makes the chip an AK motor for the rover's controller |
+| `can_busoff.pio` | 22 | targeted CAN bus-off attack on one chosen identifier (security testing on your own bus, `pe.py canbusoff`) |
 | `edge_capture.pio` / `pin_logger.pio` | 6 / 8 | edge timestamps for the protocol detective (`pe.py detect`); pin-change log for `pe.py lockstep` |
 | `servo.pio` | 8 | servo / ESC pulses (the tutorial's example) |
 | `uart_autobaud.pio` | 37 | UART receiver that finds the baud rate itself: the engine times a 'U' and retimes its own bit timer (`CTL BAUD`) |
@@ -57,6 +58,7 @@ The engines know nothing about any protocol. They offer generic pieces (shift re
 | `ws2812_fill.pio` | 13 | fills a whole WS2812 strip from one colour word (the board's link is too slow to feed one word per LED) |
 | `usb_dev_rx.pio` + `usb_dev_tx.pio` | 41 + 22 | low-speed USB device (a HID keyboard, `pe.py usbkbd`): the chip makes every on-wire decision, the laptop pre-computes packets ([details](docs/DEMOS.md#usb-what-the-chip-does-and-what-the-laptop-does)) |
 | `i2s_mic.pio` | 13 | I2S controller reading a 24-bit microphone (the LED board's ICS-43434, `pe.py mic`) |
+| `ps2.pio` | 12 | PS/2 host: reads keyboard/mouse scan codes, sampling on the device's own clock (`pe.py ps2`) |
 
 Programs share the 64-word memory: the three-bus bench (CAN + I2C + SPI) fills it exactly, and the USB device uses 63 words.
 

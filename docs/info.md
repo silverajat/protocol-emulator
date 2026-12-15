@@ -3,7 +3,7 @@
 This is a protocol emulator: three small programmable timing engines that run wire protocols (UART, SPI, I2C, CAN and others) as software, so protocols can be added after fabrication.
 
 - 3 engines share a 64-word program memory. Each has shift registers, 4-word TX/RX FIFOs, a CRC unit, a bit stuffer, a bit timer that locks onto bus edges, and a serial shifter that can generate a clock (SPI, I2C with clock stretching).
-- One engine runs a complete CAN 2.0A/B node (45 words); I2C (13) and SPI (6) fit beside it.
+- One engine runs a CAN 2.0A/B data-frame node (45 words); I2C (13) and SPI (6) fit beside it.
 - A shared 32-bit cycle counter gives every engine the same timestamps.
 - 14 general outputs and 13 general inputs (`uio` pins can be push-pull or open-drain).
 - A host microcontroller loads programs and moves data through an SPI port (mode 0, SCK up to clock / 8).
