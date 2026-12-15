@@ -1,0 +1,27 @@
+; PS/2 host receiver (keyboard / mouse device-to-host frames). The DEVICE drives the clock, so
+; there is no bit timer here: the host samples DATA on each falling edge of the PS/2 clock.
+; A device-to-host frame is 11 bits: start (0), 8 data (LSB first), odd parity, stop (1).
+; This reads the 8 data bits and pushes the byte; it does not check the parity or stop bits.
+; Written after the chip was frozen (a protocol the organisers named, no RTL change).
+;
+; Config: SERIAL, IN_BASE = the DATA pin, the CLK pin at IN_BASE + 1 (so WAIT uses pin index 1),
+;         IN_SHR (LSB first), AUTOPUSH off, BT_PERIOD 0 (no bit timer). Both lines idle high with
+;         pull-ups; the device pulls them low.
+; Host: read bytes from RXF, bits [7:0] (a PS/2 scan code).
+.program ps2
+.wrap_target
+start:
+    wait 1, pin, 1          ; CLK high (idle / between bits)
+    wait 0, pin, 1          ; CLK falling edge: the start bit (DATA is 0), not captured
+    set x, 7
+data:
+    wait 1, pin, 1
+    wait 0, pin, 1          ; next falling edge
+    in pins, 1              ; sample DATA, LSB first
+    jmp x--, data           ; 8 data bits
+    wait 1, pin, 1
+    wait 0, pin, 1          ; parity bit edge (ignored)
+    wait 1, pin, 1
+    wait 0, pin, 1          ; stop bit edge (ignored)
+    push align              ; the byte, in ISR bits [7:0]
+.wrap

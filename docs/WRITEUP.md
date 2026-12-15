@@ -15,6 +15,8 @@ Jane Street's challenge asks for an open-source protocol emulator ASIC: a small 
 
 What I built: a chip with three small engines that share a program memory. The engines know nothing about any protocol. They provide generic pieces (shift registers, FIFOs, a bit timer that locks onto bus edges, a bit stuffer, a CRC unit, a clocked serial shifter), and the protocol is a short program of 4 to 49 sixteen-bit words. One engine is a full CAN 2.0A/B data-frame node, another an I2C master, another an SPI master, and the three bench programs fit in the 64-word program memory together. In total there are 28 programs, and six of them were written in December, weeks after the hardware was frozen, with no change to the RTL (§4).
 
+**In one line: PIO is built for pins; this chip is built for buses.** A hardware bit-stuffer, a CRC unit and a bus-monitor mode put a whole CAN node in a 45-word program with no CPU in the bit loop — which is also what lets the same chip become a CAN *test instrument* (§4), not just another PIO clone.
+
 | At a glance | |
 |---|---|
 | Engines | 3, sharing a 64 x 16-bit program memory and a 32-bit cycle counter |

@@ -198,6 +198,31 @@ def cmd_canbusoff(h, args):
     return len(hits) > 0
 
 
+def cmd_ps2(h, args):
+    """Read PS/2 device-to-host frames (keyboard / mouse scan codes). DATA on uio0, CLK on uio1,
+    both with pull-ups. Written after the chip was frozen (no RTL change)."""
+    ps2 = program('ps2', 0)
+    cfg = EngineConfig(serial=True, in_base=0, in_shr=True)
+    h.write(R.CTRL, 0)
+    h.load(0, cfg.for_program(ps2), ps2)
+    link = h.link
+    link.stream_on(1)
+    h.write(R.CTRL, 0x1)
+    print('reading PS/2 scan codes (DATA=uio0, CLK=uio1, both pulled up); press keys...')
+    n, end = 0, time.time() + args.seconds
+    try:
+        while time.time() < end:
+            for e, w in link.poll_stream(0.1):
+                if e == 0:
+                    n += 1
+                    print(f'  scan code 0x{w & 0xFF:02X}')
+    finally:
+        link.stream_on(0)
+        h.write(R.CTRL, 0)
+    print(f'{n} scan codes')
+    return n > 0
+
+
 def cmd_swd(h, args):
     import asyncio
     from pemu import swd
@@ -788,6 +813,8 @@ def main():
     p.add_argument('--hold', type=int, default=5, help='dominant bits driven = hold + 1')
     p.add_argument('--bitrate', type=int, default=250_000)
     p.add_argument('--seconds', type=float, default=20)
+    p = sub.add_parser('ps2')
+    p.add_argument('--seconds', type=float, default=30)
     sub.add_parser('swd')
     p = sub.add_parser('detect')
     p.add_argument('--pin', default='ui7')
