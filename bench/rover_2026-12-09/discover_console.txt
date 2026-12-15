@@ -1,0 +1,13 @@
+=== unknown CAN bus: what is it? (listening only, sending nothing) ===
+  try  1000 kbit/s :   1 clean frames,   28 garbled
+  try   500 kbit/s :   0 clean frames,    8 garbled
+  try   250 kbit/s :   7 clean frames,    0 garbled
+  try   125 kbit/s :   1 clean frames,    7 garbled
+
+>>> bus speed is 250 kbit/s
+
+listening 5 s at 250 kbit/s to see who is talking...
+  ID 0x2974 (29-bit extended), 25 frames, every 199 ms, data 00 94 00 00 00 00 2f 00
+     -> looks like a CubeMars motor in SERVO mode, driver ID 116: 14.8 deg, 0 erpm, 0.00 A, 47 C, error code 0
+
+summary: 250 kbit/s, 1 talker(s), 25 clean frames in 5 s, 0 garbled

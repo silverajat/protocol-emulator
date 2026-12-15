@@ -1,27 +1,52 @@
 /*
- * Copyright (c) 2024 Your Name
+ * Copyright (c) 2026 Rajat Gupta
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * Protocol emulator chip: top level. See docs/ISA.md.
+ *
+ *   ui_in[0]  host SCK        uo_out[0] host MISO
+ *   ui_in[1]  host CS_n       uo_out[1] host IRQ (event flag 3)
+ *   ui_in[2]  host MOSI       uo_out[7:2] general outputs (output space 8-13)
+ *   ui_in[7:3] general inputs (input space 8-12)
+ *   uio[7:0]  general bidirectional pins (space 0-7), push-pull or open-drain
  */
 
 `default_nettype none
 
-module tt_um_example (
-    input  wire [7:0] ui_in,    // Dedicated inputs
-    output wire [7:0] uo_out,   // Dedicated outputs
-    input  wire [7:0] uio_in,   // IOs: Input path
-    output wire [7:0] uio_out,  // IOs: Output path
-    output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
-    input  wire       ena,      // always 1 when the design is powered, so you can ignore it
-    input  wire       clk,      // clock
-    input  wire       rst_n     // reset_n - low to reset
+module tt_um_silverajat_protoemu (
+    input  wire [7:0] ui_in,
+    output wire [7:0] uo_out,
+    input  wire [7:0] uio_in,
+    output wire [7:0] uio_out,
+    output wire [7:0] uio_oe,
+    input  wire       ena,
+    input  wire       clk,
+    input  wire       rst_n
 );
 
-  // All output pins must be assigned. If not used, assign to 0.
-  assign uo_out  = ui_in + uio_in;  // Example: ou_out is the sum of ui_in and uio_in
-  assign uio_out = 0;
-  assign uio_oe  = 0;
+  wire [6:0]  bus_addr;
+  wire [31:0] bus_wdata, bus_rdata;
+  wire        bus_we, bus_re;
+  wire        miso, irq;
+  wire [5:0]  uo_gp;
 
-  // List all unused inputs to prevent warnings
-  wire _unused = &{ena, clk, rst_n, 1'b0};
+  host_spi u_host (
+      .clk(clk), .rst_n(rst_n),
+      .sck(ui_in[0]), .cs_n(ui_in[1]), .mosi(ui_in[2]), .miso(miso),
+      .bus_addr(bus_addr), .bus_wdata(bus_wdata), .bus_we(bus_we), .bus_re(bus_re),
+      .bus_rdata(bus_rdata)
+  );
+
+  pe_core u_core (
+      .clk(clk), .rst_n(rst_n),
+      .ui_in(ui_in), .uo_gp(uo_gp),
+      .uio_in(uio_in), .uio_out(uio_out), .uio_oe(uio_oe), .irq(irq),
+      .bus_addr(bus_addr), .bus_wdata(bus_wdata), .bus_we(bus_we), .bus_re(bus_re),
+      .bus_rdata(bus_rdata)
+  );
+
+  assign uo_out = {uo_gp, irq, miso};
+
+  wire _unused = &{ena, 1'b0};
 
 endmodule

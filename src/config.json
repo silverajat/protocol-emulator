@@ -13,11 +13,34 @@
 
   "//": "PL_TARGET_DENSITY_PCT - You can increase this if Global Placement fails with error GPL-0302.",
   "//": "Users have reported that values up to 80 worked well for them.",
-  "PL_TARGET_DENSITY_PCT": 60,
+  "PL_TARGET_DENSITY_PCT": 56,
+
+  "//": "Synthesis was picking I/O pad cells as strong buffers for the widest-fanout nets",
+  "//": "(2x IOPadOut16mA, 1x IOPadOut4mA); they cannot be placed in the core (GRT-0010).",
+  "EXTRA_EXCLUDED_CELLS": ["sg13cmos5l_IOPad*"],
+
+  "//": "Timing: Yosys's resource sharing merged the engines' IN and OUT barrel shifters into",
+  "//": "shared ones with input muxes selected by the late execute/stall decision, which put a",
+  "//": "shifter after exec on the critical path (86 logic levels; 59 without sharing, for ~12% more cells).",
+  "SYNTH_SHARE_RESOURCES": false,
+
+  "//": "Routing was congested (detailed routing 171 min) and detours left long single-fanout",
+  "//": "wires on weak gates (a221oi_1 into 373 fF: 7.2 ns slew, 5.2 ns on one gate). Spread the",
+  "//": "placement closer to the 52% utilisation and let the resizer buffer wires over 400 um.",
+  "DESIGN_REPAIR_MAX_WIRE_LENGTH": 400,
+  "//": "Magic DRC takes ~80 min on this 8x4 design and GitHub stops a job at 6 h. The Tiny Tapeout",
+  "//": "precheck runs the KLayout DRC deck on the final GDS (the check that gates submission), so",
+  "//": "the in-flow Magic DRC is skipped, as the template already skips the in-flow KLayout DRC.",
+  "RUN_MAGIC_DRC": 0,
+  "//": "Measured (slow 1.08 V 125 C corner): 30 ns, density 65 -> 5.6 ns slack, 201 slew violations,",
+  "//": "5h04m; 22 ns, density 56 + wire buffering -> 1.26 ns slack, 43 slew, 4h24m, precheck clean;",
+  "//": "with CTL BAUD at 22 ns -> -2.0 ns; Hardcaml chip + BAUD at 25 ns -> 7.47 ns, Metal3 91%, 2h17m.",
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
-  "CLOCK_PERIOD": 20,
+  "//": "25 ns (40 MHz): 22 ns packed the critical cells into Metal3 detours once CTL BAUD was added;",
+  "//": "25 ns routes in about an hour and leaves worst-corner slack to 57 MHz.",
+  "CLOCK_PERIOD": 25,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,

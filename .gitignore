@@ -11,3 +11,24 @@ test/sim_build
 test/__pycache__/
 test/results.xml
 test/gate_level_netlist.v
+
+# FPGA build outputs (a known-good copy is kept in fpga/prebuilt/)
+fpga/build/
+__pycache__/
+*.pyc
+test/results.xml
+fpga/build
+fpga/sim/sim_build
+fpga/sim/results.xml
+.area/
+formal/build/
+test/cov/
+formal/*.log
+build/
+hardcaml/_build/
+*_log.csv
+bench_*.csv
+
+# Zynq cosim build outputs
+fpga/zynq/sim/sim_build/
+fpga/zynq/sim/results.xml

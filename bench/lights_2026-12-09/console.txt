@@ -1,0 +1,137 @@
+INA228 manufacturer ID (expect 0x5449 "TI"): 0x5449, ACK bits [0, 0, 0]
+INA228 device ID (expect 0x228x): 0x2281, ACK bits [0, 0, 0]
+room lights from the chip: IR in (engine 0), WS2812 out on J3 pin 5 (engine 1), INA228 over I2C (engine 2); 115 LEDs, brightness 50/255
+press buttons on the remote
+           strip: 0.284 A  (cycle)
+           strip: 0.320 A  (cycle)
+           strip: 0.272 A  (cycle)
+           strip: 0.266 A  (cycle)
+           strip: 0.319 A  (cycle)
+           strip: 0.292 A  (cycle)
+           strip: 0.247 A  (cycle)
+           strip: 0.303 A  (cycle)
+           strip: 0.306 A  (cycle)
+           strip: 0.246 A  (cycle)
+           strip: 0.286 A  (cycle)
+           strip: 0.321 A  (cycle)
+           strip: 0.268 A  (cycle)
+           strip: 0.270 A  (cycle)
+           strip: 0.321 A  (cycle)
+           strip: 0.290 A  (cycle)
+           strip: 0.245 A  (cycle)
+           strip: 0.310 A  (cycle)
+           strip: 0.311 A  (cycle)
+           strip: 0.250 A  (cycle)
+           strip: 0.286 A  (cycle)
+           strip: 0.321 A  (cycle)
+           strip: 0.270 A  (cycle)
+           strip: 0.275 A  (cycle)
+           strip: 0.323 A  (cycle)
+           strip: 0.290 A  (cycle)
+           strip: 0.252 A  (cycle)
+           strip: 0.309 A  (cycle)
+[ 28.54 s] button 0x07 -> cyan
+           strip: 0.315 A  (cyan)
+           strip: 0.315 A  (cyan)
+           strip: 0.317 A  (cyan)
+[ 31.04 s] button 0x07 -> cyan
+[ 32.00 s] button 0x07 -> cyan
+           strip: 0.317 A  (cyan)
+           strip: 0.318 A  (cyan)
+           strip: 0.315 A  (cyan)
+[ 34.71 s] button 0x07 -> cyan
+           strip: 0.316 A  (cyan)
+[ 35.73 s] button 0x07 -> cyan
+           strip: 0.317 A  (cyan)
+[ 36.90 s] button 0x07 -> cyan
+           strip: 0.318 A  (cyan)
+[ 37.64 s] button 0x07 -> cyan
+           strip: 0.318 A  (cyan)
+           strip: 0.317 A  (cyan)
+           strip: 0.317 A  (cyan)
+           strip: 0.318 A  (cyan)
+           strip: 0.316 A  (cyan)
+           strip: 0.316 A  (cyan)
+[ 43.76 s] button 0x02 -> green
+           strip: 0.238 A  (green)
+           strip: 0.239 A  (green)
+[ 45.73 s] button 0x03 -> blue
+           strip: 0.237 A  (blue)
+           strip: 0.238 A  (blue)
+[ 47.17 s] button 0x0e -> white
+           strip: 0.391 A  (white)
+[ 48.24 s] button 0x1a -> purple
+           strip: 0.302 A  (purple)
+           strip: 0.303 A  (purple)
+[ 50.20 s] button 0x93 -> cyan
+           strip: 0.320 A  (cyan)
+[ 51.96 s] button 0x98 -> green
+           strip: 0.322 A  (green)
+           strip: 0.241 A  (green)
+[ 53.40 s] button 0x48 -> green
+           strip: 0.242 A  (green)
+[ 54.09 s] button 0x48 -> green
+[ 54.88 s] button 0x58 -> breathe
+           strip: 0.351 A  (breathe)
+           strip: 0.065 A  (breathe)
+           strip: 0.325 A  (breathe)
+           strip: 0.149 A  (breathe)
+[ 58.29 s] button 0x5c -> green
+           strip: 0.238 A  (green)
+           strip: 0.236 A  (green)
+           strip: 0.235 A  (green)
+           strip: 0.238 A  (green)
+           strip: 0.237 A  (green)
+           strip: 0.235 A  (green)
+           strip: 0.236 A  (green)
+           strip: 0.232 A  (green)
+[ 66.38 s] button 0x07 -> cyan
+           strip: 0.310 A  (cyan)
+[ 67.66 s] button 0x98 -> green
+           strip: 0.241 A  (green)
+[ 68.83 s] button 0x14 -> cycle
+           strip: 0.297 A  (cycle)
+[ 69.92 s] button 0x01 -> red
+           strip: 0.249 A  (red)
+[ 70.98 s] button 0x82 -> cycle
+           strip: 0.243 A  (cycle)
+           strip: 0.329 A  (cycle)
+           strip: 0.272 A  (cycle)
+           strip: 0.274 A  (cycle)
+           strip: 0.316 A  (cycle)
+           strip: 0.296 A  (cycle)
+           strip: 0.258 A  (cycle)
+[ 77.59 s] button 0x13 -> off
+           strip: 0.039 A  (off)
+[ 78.71 s] button 0x1a -> purple
+           strip: 0.289 A  (purple)
+[ 79.72 s] button 0x13 -> off
+           strip: 0.042 A  (off)
+           strip: 0.042 A  (off)
+[ 81.37 s] button 0x58 -> breathe
+           strip: 0.288 A  (breathe)
+[ 82.67 s] button 0x0b -> red
+           strip: 0.238 A  (red)
+           strip: 0.239 A  (red)
+           strip: 0.240 A  (red)
+[ 85.81 s] button 0x5c -> green
+           strip: 0.238 A  (green)
+           strip: 0.236 A  (green)
+[ 87.03 s] button 0x13 -> off
+           strip: 0.038 A  (off)
+[ 88.58 s] button 0x03 -> blue
+           strip: 0.232 A  (blue)
+[ 89.91 s] button 0x82 -> cycle
+           strip: 0.234 A  (cycle)
+
+average strip current per mode:
+  cycle     0.286 A  (335 readings)
+  cyan      0.316 A  (171 readings)
+  green     0.238 A  (144 readings)
+  blue      0.227 A  (26 readings)
+  white     0.374 A  (10 readings)
+  purple    0.300 A  (28 readings)
+  breathe   0.235 A  (45 readings)
+  red       0.239 A  (39 readings)
+  off       0.053 A  (40 readings)
+1707 rows -> lights_film_log.csv

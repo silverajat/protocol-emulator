@@ -1,0 +1,43 @@
+; Low-speed USB device, transmit side: two engines run this same program in lockstep, one
+; driving D+ and one driving D- (USB_DEV_RX decides what to send and raises GO).
+; The laptop pre-computes every packet as line states (NRZI coding, bit stuffing, CRC and EOP
+; already applied) and splits it into the D+ and D- levels, one stream per engine.
+;
+; Config: OUT and SET windows = this engine's line (1 pin), JMP_PIN = K1, IN_BASE = K2,
+;         OUT_SHR, AUTOPULL (32), BT_PERIOD = clock / 1.5 MHz (no resync, both engines
+;         started in the same clock so their bit timers agree).
+; TX FIFO: first the NAK and the ACK patterns (bit 0 first: the line levels after the first J),
+;          then packets: word 0 = [7:0] (number of levels after the first J) - 1, then the
+;          levels, bit 8 of word 0 first. Packets start with three J levels: the line is driven
+;          from the first one, which keeps 2 bit times between the host's EOP and our SYNC.
+.program usb_dev_tx
+    pull
+    mov y, osr              ; NAK pattern
+    pull
+    mov isr, osr            ; ACK pattern
+.wrap_target
+wt:
+    wait 1, gpio, 2         ; GO (uio2)
+    jmp pin, hs             ; K1: a handshake
+    pull                    ; a queued packet (complete: the laptop wrote it before the RX token)
+    out x, 8
+send:
+    out pins, 1             ; J, set before the driver turns on
+    set.p pindirs, 1
+bits:
+    out.p pins, 1
+    jmp x--, bits
+    set.p pindirs, 0        ; release the line after the last level
+    wait 0, gpio, 2
+.wrap
+hs:
+    mov osr, pins
+    out x, 1                ; K2
+    jmp !x, nak
+    mov osr, isr            ; ACK
+    jmp hs2
+nak:
+    mov osr, y
+hs2:
+    set x, 20               ; then J, J, SYNC (8), PID (8), SE0, SE0, J: 21 levels after the first J
+    jmp send

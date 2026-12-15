@@ -31,6 +31,29 @@ jobs:
           # make will return success even if the tests fail, so check results.xml for failed tests
           python -m cocotb_tools.check_results results.xml
 
+      - name: The same pin-level tests on the file that is taped out (src/hardcaml_chip.v, from Hardcaml)
+        run: |
+          cd test
+          make HARDCAML=taped COCOTB_TEST_MODULES=test,test_buses,test_can,test_bench,test_more,test_canbusoff,test_ps2
+          python -m cocotb_tools.check_results results.xml
+
+      - name: Toggle coverage
+        shell: bash
+        run: |
+          pip install pywellen
+          sh tools/coverage.sh --min 98 | tee coverage.txt
+
+      - name: Formal proofs
+        run: |
+          pip install yowasp-yosys
+          sh formal/run.sh
+          sh formal/mutants.sh    # each deliberately broken RTL must fail a proof
+
+      - name: Tool tests (assembler, CAN / motor helpers, virtual board)
+        run: |
+          pip install pytest
+          python -m pytest -q sw/test_tools.py
+
       - name: Test Summary
         uses: test-summary/action@v2.4
         with:
@@ -45,4 +68,5 @@ jobs:
           path: |
             test/tb.fst
             test/results.xml
+            coverage.txt
             test/output/*
