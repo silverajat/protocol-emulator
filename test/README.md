@@ -13,10 +13,13 @@ cocotb tests for the Protocol Emulator, run with Icarus Verilog (`make`). See
 | `test_diff.py` | random programs and configs: RTL and golden model compared on every clock |
 | `test_usb.py` | a whole USB enumeration and typing session, replayed into the RTL clock by clock |
 | `test_mic.py` | the I2S microphone program, replayed into the RTL clock by clock |
+| `test_canbusoff.py` | the targeted CAN bus-off attack on the RTL: dominant injected on one identifier, other IDs untouched |
+| `test_ps2.py` | PS/2 host reading scan codes, sampled on the device's own clock, on the RTL |
+| `test_jtag.py` | JTAG master walking the TAP to Shift-DR and reading a target's 32-bit IDCODE, on the RTL |
 
 ```
 make                                 # all of them on the hand-written RTL (src/)
-make HARDCAML=taped COCOTB_TEST_MODULES=test,test_buses,test_can,test_bench,test_more
+make HARDCAML=taped COCOTB_TEST_MODULES=test,test_buses,test_can,test_bench,test_more,test_canbusoff,test_ps2,test_jtag
                                      # the pin-level tests on the taped-out file (src/hardcaml_chip.v)
 make GATES=yes                       # gate level (needs the hardened netlist)
 ```
