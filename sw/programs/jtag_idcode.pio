@@ -1,0 +1,57 @@
+; JTAG master that reads a target's 32-bit IDCODE (the value a TAP presents on TDO after
+; Test-Logic-Reset, when the default IDCODE instruction sits in the IR). Written after the RTL
+; was frozen (a protocol the organisers named, no RTL change). This bit-bangs TCK/TMS and samples
+; TDO directly, rather than using the hardware clock generator, so TMS can be steered through the
+; TAP state machine in lock-step with each TCK edge.
+;
+; Config: SET window = {TCK, TMS} (set_base = TCK, set_cnt = 2, so SET data bit 0 = TCK,
+;         bit 1 = TMS); IN_BASE = TDO (so IN PINS, 1 samples TDO); IN_SHR (LSB first, as a TAP
+;         shifts IDCODE out LSB first); CLKDIV high so the 2-flop input synchroniser settles
+;         between driving an edge and sampling TDO. No bit timer, no serial unit.
+;   SET data: TCK is bit 0, TMS is bit 1 ->  0 = {TMS0,TCK0}  1 = {TMS0,TCK1}
+;                                            2 = {TMS1,TCK0}  3 = {TMS1,TCK1}
+;   TDO is sampled while TCK is low (the TAP updates it just after a falling edge); the rising
+;   edge that follows shifts the TAP's DR on to the next bit.
+; Host: read the IDCODE from RXF (engine 0), bits [31:0].
+.program jtag_idcode
+start:
+    set pindirs, 3          ; TCK, TMS are outputs; TDO stays an input (target drives it)
+    ; --- Test-Logic-Reset: 5 TCK with TMS = 1 (reaches TLR from any TAP state) ---
+    set x, 4
+rst:
+    set pins, 2             ; TMS=1, TCK=0
+    set pins, 3             ; TCK high (rising edge)
+    set pins, 2             ; TCK low
+    jmp x--, rst
+    ; --- TLR -> Run-Test/Idle (TMS=0) ---
+    set pins, 0
+    set pins, 1
+    set pins, 0
+    ; --- Run-Test/Idle -> Select-DR-Scan (TMS=1) ---
+    set pins, 2
+    set pins, 3
+    set pins, 2
+    ; --- Select-DR-Scan -> Capture-DR (TMS=0): the TAP loads IDCODE here ---
+    set pins, 0
+    set pins, 1
+    set pins, 0
+    ; --- Capture-DR -> Shift-DR (TMS=0) ---
+    set pins, 0
+    set pins, 1
+    set pins, 0
+    ; --- Shift-DR: 32 bits, LSB first. Bits 0..30 keep TMS=0 (stay in Shift-DR) ---
+    set x, 30
+shift:
+    set pins, 0             ; TMS=0, TCK=0 (hold; TDO is the current DR bit)
+    in pins, 1              ; sample TDO into ISR (LSB first)
+    set pins, 1             ; TCK high: the TAP shifts its DR
+    set pins, 0             ; TCK low
+    jmp x--, shift
+    ; --- bit 31: TMS=1 on the last shift exits to Exit1-DR ---
+    set pins, 2             ; TMS=1, TCK=0
+    in pins, 1              ; sample the top bit
+    set pins, 3             ; TCK high (Shift-DR -> Exit1-DR)
+    set pins, 2             ; TCK low
+    push block             ; the 32-bit IDCODE, now right-aligned in the ISR
+done:
+    jmp done                ; hold (one IDCODE read; the host pops it from RXF)
