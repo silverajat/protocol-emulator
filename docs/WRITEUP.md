@@ -12,18 +12,18 @@ Jane Street's challenge asks for an open-source protocol emulator ASIC: a small 
 
 **Can one small chip be programmed to speak protocols it was not designed for, including running several of my rover bench's buses at once, while being verified well enough to tape out?**
 
-What I built: a chip with three small engines that share a program memory. The engines know nothing about any protocol. They provide generic pieces (shift registers, FIFOs, a bit timer that locks onto bus edges, a bit stuffer, a CRC unit, a clocked serial shifter), and the protocol is a short program of 4 to 49 sixteen-bit words. One engine is a full CAN 2.0A/B data-frame node, another an I2C master, another an SPI master, and three of them fit in the 64-word program memory together (§7). In total there are 29 programs, and seven of them were written in December, weeks after the hardware was frozen, with no change to the RTL (§4).
+What I built: a chip with three small engines that share a program memory. The engines know nothing about any protocol. They provide generic pieces (shift registers, FIFOs, a bit timer that locks onto bus edges, a bit stuffer, a CRC unit, a clocked serial shifter), and the protocol is a short program of 4 to 49 sixteen-bit words. One engine is a full CAN 2.0A/B data-frame node, another an I2C master, another an SPI master, and three of them fit in the 64-word program memory together (§7). In total there are 30 programs, and eight of them were written in December, weeks after the hardware was frozen, with no change to the RTL (§4).
 
 **In one line: PIO is built for pins; this chip is built for buses.** A hardware bit-stuffer, a CRC unit and a bus-monitor mode put a whole CAN node in a 45-word program with no CPU in the bit loop — which is also what lets the same chip become a CAN *test instrument* (§4), not just another PIO clone.
 
 | At a glance | |
 |---|---|
 | Engines | 3, sharing a 64 x 16-bit program memory and a 32-bit cycle counter |
-| Programs | 29, from WS2812 LEDs to CAN with arbitration and ARM Serial Wire Debug |
+| Programs | 30, from WS2812 LEDs to CAN with arbitration and ARM Serial Wire Debug |
 | Clock | rated 40 MHz, signed off at the slow corner (1.08 V, 125 C); the layout has slack up to 57 MHz there and 90 MHz at the typical corner |
 | Area | 51% of the 8x4-tile core (routing-limited: the busiest metal layer is 91-96% full), 3,286 flip-flops |
 | Written in | Verilog, then again in Hardcaml; the taped-out Verilog is generated from Hardcaml and formally proven equal to the hand-written version |
-| Verified by | a golden model compared on every clock, 40 cocotb tests across 10 modules, formal proofs with planted bugs, 99% toggle coverage, gate-level simulation |
+| Verified by | a golden model compared on every clock, 41 cocotb tests across 11 modules, formal proofs with planted bugs, 99% toggle coverage, gate-level simulation |
 
 ## 2. Background
 
@@ -111,6 +111,7 @@ The engines are deliberately protocol-agnostic. Every extra piece of hardware wa
 | `crc32.pio` | 8 | CRC-32 (Ethernet, zip, PNG), bit-exact with zlib |
 | `swd.pio` | 28 | ARM Serial Wire Debug host: reads a Cortex-M's debug port |
 | `ps2.pio` | 12 | PS/2 host: reads keyboard/mouse scan codes, sampling on the device's own clock |
+| `jtag_idcode.pio` | 30 | JTAG master: walks the TAP to Shift-DR and reads a target's 32-bit IDCODE |
 | `usb_dev_rx.pio` / `usb_dev_tx.pio` | 41 / 22 | low-speed USB HID device (63 of 64 words across the 3 engines) |
 | `i2s_mic.pio` | 13 | I2S controller reading an ICS-43434 microphone |
 | `servo.pio` | 8 | servo / ESC pulses |
@@ -118,7 +119,7 @@ The engines are deliberately protocol-agnostic. Every extra piece of hardware wa
 
 ### Flexibility: protocols added after the hardware was frozen
 
-The judging puts flexibility first, so the honest test is the git history. The design RTL was frozen at commit `24a7166` on 22 November; nothing in `src/` or the Hardcaml hardware description has changed since (only tests and software have). **Seven programs were written after that freeze, with no change to the hardware**, which is the strongest evidence I have that the engines are genuinely protocol-agnostic:
+The judging puts flexibility first, so the honest test is the git history. The design RTL was frozen at commit `24a7166` on 22 November; nothing in `src/` or the Hardcaml hardware description has changed since (only tests and software have). **Eight programs were written after that freeze, with no change to the hardware**, which is the strongest evidence I have that the engines are genuinely protocol-agnostic:
 
 | Program | Added | Commit | Needed from the hardware |
 |---|---|---|---|
@@ -128,8 +129,9 @@ The judging puts flexibility first, so the honest test is the git history. The d
 | `i2s_mic.pio` | 10 Dec | `7e2514d` | the generated serial clock |
 | `can_busoff.pio` | 12 Dec | `8f7abaf` | MONITOR mode and edge resync |
 | `ps2.pio` | 15 Dec | `58d0237` | WAIT on the device's own clock, the serial IN unit |
+| `jtag_idcode.pio` | 18 Dec | `f1c7de4` | the SET and IN units (bit-banged TCK/TMS, samples TDO) |
 
-(I do not claim "most programs came after the freeze": the git log shows the first ~20 programs were written 19-21 November, alongside the RTL. The seven above are the ones provably written against frozen hardware.)
+(I do not claim "most programs came after the freeze": the git log shows the first ~20 programs were written 19-21 November, alongside the RTL. The eight above are the ones provably written against frozen hardware.)
 
 The programs span deliberately different shapes, which is the point: WS2812 is pulse-width coding; 1-Wire shares one open-drain wire in time slots; Manchester carries the clock inside the data; IR is a 38 kHz carrier gated by marks and spaces; SWD turns one data wire around twice per transaction; DMX512 is UART plus a timed break; the I2S program makes the chip the clock master for a microphone. All pass against models in `test/`.
 
@@ -209,7 +211,7 @@ Because I cannot fix silicon after tapeout, I checked the chip in layers, where 
 |---|---|
 | Golden model | `docs/ISA.md` was written first, and `sw/pemu/model.py` implements it in Python, cycle by cycle |
 | Differential fuzzing | the RTL is compared with the model on **every clock**, under random programs, configurations, pin activity and host traffic: 18 internal registers per engine, every output and every bus read (2 tests) |
-| Protocols vs device models | 38 cocotb tests across 9 modules, each program against cycle-level models of the real parts: INA228, MCP3208, DS18B20, WS2812, an ARM SW-DP, CubeMars motors, a bit-level CAN bus with arbitration, a low-speed USB host, an ICS-43434 microphone, a PS/2 keyboard, and zlib for CRC-32 |
+| Protocols vs device models | 39 cocotb tests across 10 modules, each program against cycle-level models of the real parts: INA228, MCP3208, DS18B20, WS2812, an ARM SW-DP, CubeMars motors, a bit-level CAN bus with arbitration, a low-speed USB host, an ICS-43434 microphone, a PS/2 keyboard, a JTAG TAP, and zlib for CRC-32 |
 | Formal proofs | the FIFO behaves exactly like an ideal queue for every input sequence (k-induction); for every program, a pin only changes when an engine whose own windows include it writes it, so engines cannot disturb each other |
 | Equivalence | each Hardcaml module, and the whole chip, proven equal to the hand-written Verilog: every register and output bit on every clock (whole chip: 3,295 `$equiv` cells) |
 | Coverage | 99.0% of all bits toggle both ways over the test suite; the engine logic 2,034 of 2,035 bits |
@@ -243,11 +245,11 @@ The research question asked whether one chip could run several of the rover's bu
 
 ## 8. Evaluation
 
-The question was whether one small chip can be programmed for protocols it was not designed for, run several of my rover bench's buses at once, and be verified well enough to tape out. I think it was answered: 29 programs run on unchanged hardware (apart from the one instruction added for auto-baud), seven of them written weeks after the RTL froze; three programs run together in the 64-word memory and three engines ran at once on hardware; and the design passes every Tiny Tapeout check with 7.5 ns of slack at the slow corner. The part not answered yet is the silicon itself, which comes back after the March 2027 shuttle.
+The question was whether one small chip can be programmed for protocols it was not designed for, run several of my rover bench's buses at once, and be verified well enough to tape out. I think it was answered: 30 programs run on unchanged hardware (apart from the one instruction added for auto-baud), eight of them written weeks after the RTL froze; three programs run together in the 64-word memory and three engines ran at once on hardware; and the design passes every Tiny Tapeout check with 7.5 ns of slack at the slow corner. The part not answered yet is the silicon itself, which comes back after the March 2027 shuttle.
 
 | Strength | Effect |
 |---|---|
-| Protocol-agnostic engines | seven protocols were added as software weeks after the hardware froze (git-provable), which is the flexibility the challenge asks for |
+| Protocol-agnostic engines | eight protocols were added as software weeks after the hardware froze (git-provable), which is the flexibility the challenge asks for |
 | Framing in the engine, not the CPU | a 45-word program is a whole CAN data-frame node with no CPU in the bit loop, unlike PIO-based CAN |
 | Golden model compared on every clock | any difference between the RTL and the specification shows up at the exact clock it happens |
 | Third-party device and instrument interop | real SD card, INA228, CubeMars motor, PCAN-View, and a Windows/Android USB host — the independent checks the self-written layers cannot be |
@@ -270,7 +272,7 @@ With more time, I would like to write a device-side (target) I2C program, JTAG a
 ## 9. Reproduce
 
 ```
-cd test && make                    # 40 cocotb tests on the hand-written Verilog
+cd test && make                    # 41 cocotb tests on the hand-written Verilog
 cd test && make HARDCAML=chip      # the same tests on the Hardcaml-generated chip
 cd test && make HARDCAML=taped     # the pin-level suite on the taped-out src/hardcaml_chip.v
 python -m pytest sw/test_tools.py  # 10 tests: assembler, CAN and motor helpers, virtual board

@@ -7,7 +7,7 @@ A Tiny Tapeout chip (IHP 130 nm, 8x4 tiles) with three programmable timing engin
 | At a glance | |
 |---|---|
 | Engines | 3, sharing a 64 x 16-bit program memory; each with TX/RX FIFOs, bit timer, stuffer, CRC unit, serial shifter |
-| Protocols written for it | 29 programs; 7 written weeks after the RTL froze, with no hardware change (ledger in the write-up) |
+| Protocols written for it | 30 programs; 8 written weeks after the RTL froze, with no hardware change (ledger in the write-up) |
 | On real hardware (FPGA playing the chip) | CAN to a CubeMars motor and to PCAN-View, IR, WS2812, I2C, SPI to an SD card, USB keyboard on Windows and a Samsung phone: [docs/DEMOS.md](docs/DEMOS.md), logs in [bench/](bench/) |
 | Clock | rated 40 MHz, signed off in the worst corner (1.08 V, 125 C); the layout has slack to 57 MHz there, 90 MHz typical |
 | Built with | [Hardcaml](hardcaml/) (Jane Street's OCaml hardware library): the taped-out Verilog is generated from it and formally proven equal to a hand-written Verilog reference |
@@ -18,7 +18,7 @@ A Tiny Tapeout chip (IHP 130 nm, 8x4 tiles) with three programmable timing engin
 |---|---|
 | Architecture, ISA, registers | [docs/ISA.md](docs/ISA.md) |
 | Datasheet page | [docs/info.md](docs/info.md) |
-| Protocol programs | [sw/programs/](sw/programs/) (29, listed below) |
+| Protocol programs | [sw/programs/](sw/programs/) (30, listed below) |
 | Assembler | `python sw/pemu/asm.py sw/programs/can.pio` |
 | Golden model | [sw/pemu/model.py](sw/pemu/model.py) |
 | Host tools | [sw/pemu/host.py](sw/pemu/host.py), [sw/pemu/can.py](sw/pemu/can.py), [sw/pe.py](sw/pe.py) |
@@ -59,6 +59,7 @@ The engines know nothing about any protocol. They offer generic pieces (shift re
 | `usb_dev_rx.pio` + `usb_dev_tx.pio` | 41 + 22 | low-speed USB device (a HID keyboard, `pe.py usbkbd`): the chip makes every on-wire decision, the laptop pre-computes packets ([details](docs/DEMOS.md#usb-what-the-chip-does-and-what-the-laptop-does)) |
 | `i2s_mic.pio` | 13 | I2S controller reading a 24-bit microphone (the LED board's ICS-43434, `pe.py mic`) |
 | `ps2.pio` | 12 | PS/2 host: reads keyboard/mouse scan codes, sampling on the device's own clock (`pe.py ps2`) |
+| `jtag_idcode.pio` | 30 | JTAG master: reads a target's 32-bit IDCODE (`sw/jtag_check.py`) |
 
 Programs share the 64-word memory: the three-bus bench (CAN + I2C + SPI) fills it exactly, and the USB device uses 63 words.
 
@@ -69,7 +70,7 @@ Programs share the 64-word memory: the three-bus bench (CAN + I2C + SPI) fills i
 ## Run the tests
 
 ```
-cd test && make                    # 38 cocotb tests: RTL vs golden model, protocols vs device models
+cd test && make                    # 41 cocotb tests: RTL vs golden model, protocols vs device models
 cd test && make HARDCAML=taped     # the pin-level tests on the taped-out file (src/hardcaml_chip.v)
 python -m pytest sw/test_tools.py  # assembler, CAN helpers, pe.py demos on a virtual board
 python sw/pe.py --sim can          # any pe.py demo, on the golden model (no hardware)
